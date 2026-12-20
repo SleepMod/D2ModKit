@@ -1,0 +1,102 @@
+D2 MOD KIT - MARKER REFERENCE
+====================================================================================================
+A marker is a small object in Blender whose NAME starts with @. It is never drawn and never solid;
+only its position counts (the middle of the object, at its lowest point). A small flat square on the
+floor is the usual shape. Blender's ".001" endings are ignored, upper/lower case does not matter.
+
+  Where to put it:  on the FLOOR where the PLAYER STANDS to use the thing - not inside the wall or
+                    the model. The game reacts when the player walks into the box around the marker.
+  <marker>_from:    optional second marker = the side the thing is used from. The prompt only shows
+                    while the player looks at the marker coming from that side. Without it: from the
+                    level's start point. Works for: @exit @save @note_N @locked @ladder/@lift @door_.
+  Names:            letters a-z, digits, _ ; the full name after @ at most 12 characters
+                    (so @door_<name> and @hell_<name>: <name> at most 7 characters).
+  Stacking:         markers may overlap. Two on the same spot both work, e.g. @enemy_ghost on top of a
+                    postcard: picking it up and spawning the enemy both happen (tested in game).
+
+----------------------------------------------------------------------------------------------------
+THE LEVEL ITSELF
+----------------------------------------------------------------------------------------------------
+@spawn                Where the player starts (default: the Blender origin). The player always
+                      looks toward Blender -Y. Other levels arrive here with entry "start".
+@exit                 The exit portal (spinning glow + interaction, "take" prompt). Leads to
+                      [level] exit_to. Box 3 x 3, the prompt shows from the start side / @exit_from.
+@exit_from            Side the exit is used from. Alone it does nothing: @exit must exist too.
+@pk_shank             Where the shank (first weapon) lies. Default: at the start point.
+                      Hide it: put @pk_shank 40 units below the floor.
+@noexit @sigil @glow  The three parts of the exit portal model. They sit on @exit by default.
+                      Put all three 40 units below the floor to hide the portal, e.g. when your own
+                      door model is the exit, or in a level that has no @exit.
+
+----------------------------------------------------------------------------------------------------
+THINGS TO USE (prompt)
+----------------------------------------------------------------------------------------------------
+@save                 Save point ("SAVE PROGRESS?"). Put a mirror model (or anything) behind it.
+@note_N               Readable spot: text from note_N.txt in the level folder (created if missing).
+                      N = 3 digits, 902-999, each number only once across ALL your levels.
+                      In the text, *word* = highlighted. Put a paper/sign model there.
+@locked               Door that never opens: "It's locked."
+@locked_N             Same with your own message from locked_N.txt (N = 902-999, as notes).
+@door_<name>          Door to another level or to a spot in this one: [doors] <name> = <section> [entry]
+                      e.g.  [doors]  a = t8_001 door_back   /  loop = self start
+                      Put your own door model behind it. Other levels can arrive HERE with entry
+                      "door_<name>" (a return door puts you back in front of the door you used).
+
+----------------------------------------------------------------------------------------------------
+GOING UP AND DOWN (prompt)
+----------------------------------------------------------------------------------------------------
+@ladder_1a @ladder_1b Ladder bottom / top. Using one end takes you to the other. Both must exist.
+                      More ladders: @ladder_2a/2b ... Put @ladder_1b_from behind the top end.
+@lift_1a @lift_1b     Elevator, same idea.
+
+----------------------------------------------------------------------------------------------------
+WALK-IN (no prompt, happens when you step in)
+----------------------------------------------------------------------------------------------------
+@hell_<name>          HellTransition: walking in flips to [hell] <name> = <section> [entry].
+                      THE MARKER'S FLOOR SIZE IS THE ZONE: make it as wide as the corridor.
+                      Without entry the player keeps the position (build the twin level with the
+                      same layout); with entry (e.g. t8_002 start) the player goes to that spot.
+                      Don't put a zone in the twin where the player lands, or it flips back at once.
+@chap_<name>          Walk-in: plays a movie, then loads a level: [chapters] <name> = <movie> <section> [entry].
+                      <movie> = from [movies] (e.g. a chapter card: chap6 = card CHAPTER SIX | Taken again)
+                      or a game movie. Same zone rule as @hell_ (the marker's floor size is the zone).
+@sound_<name>         Plays the sound [sounds] <name> = LEVEL:record once when walked into (3 x 3 box).
+                      A sound without a marker loops all the time (ambience).
+@enemy_<name>         Pad: walking in spawns the enemy [enemies] <name> = <monster>[, count] (3 x 3 box).
+@enemy_<name>_at      Where it appears (facing the pad). Default: 6 units beyond the pad.
+                      With `start` ([enemies] maw = chestmaw, 1, start) there is no pad: the enemy
+                      stands at @enemy_<name> from the moment the level loads.
+                      Killed enemies stay dead; add `, respawn` for arena-style endless waves.
+
+----------------------------------------------------------------------------------------------------
+PICKUPS
+----------------------------------------------------------------------------------------------------
+@<name>               A pickup from [items] <name> = <kind> (the marker name = the item's name).
+                      weapons: revolver shotgun rifle flamethrower nailgun buzzsaw sledgehammer relic
+                               flashlight shank dynamite                 -> "take" prompt
+                      items:   pills healthpack antidote adrenaline revolver_ammo rifle_ammo nails
+                               shells aerosol dynamite_ammo              -> walk over it
+                      postcard: readable, kept in the inventory, text from <name>.txt
+                      Every pickup is collected once per game (it stays gone when you come back).
+@<name>               A shown-only model from [props] <name> = doll | sigil | LEVEL:node [, yaw]
+                      (no pickup, no prompt; decoration or bait). The model sits on the marker's lowest
+                      point: float the marker to lift it (e.g. a sigil 1.6 above the floor).
+
+----------------------------------------------------------------------------------------------------
+ARRIVING FROM ANOTHER LEVEL (entry names)
+----------------------------------------------------------------------------------------------------
+A transition "<section> <entry>" puts the player at the marker with that name in that level:
+  start             the start point (@spawn / origin)
+  door_<name>       in front of that level's @door_<name>
+  ladder_1a, lift_1b ...   at that ladder / elevator end
+Used by [doors], [hell], exit_to (always "start").
+
+----------------------------------------------------------------------------------------------------
+TESTS / ADVANCED (not for normal levels)
+----------------------------------------------------------------------------------------------------
+@gen_<record>         Walking in spawns an enemy record already in the level by its name.
+@lock                 Keycard door (EnableLock) - does NOT work in custom levels (the game's key doors
+                      are hard-coded per original level). Use @locked instead.
+@h20_pk01..03         The template's three pill nodes; hidden automatically, ignore them.
+
+Not markers but related:  *_nocol = walk-through, col_* = invisible wall, ref_* = ignored.

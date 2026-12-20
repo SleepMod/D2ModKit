@@ -1,0 +1,219 @@
+D2 MOD KIT - GUIDE (0.9 beta)
+Custom levels for Dementium II (PC). Everything is typed in PowerShell inside the kit folder.
+Needs: Python 3 with numpy (pip install numpy), your own copy of the game. Blender is optional (to model).
+No game files: the kit and its packs never contain a .zar, the game exe or game data (see 7).
+
+====================================================================================================
+0. SETUP (once)
+====================================================================================================
+    python d2mod.py setup
+  Paste your game folder (the one with "Dementium II.exe" and rom.zar). The kit extracts YOUR rom.zar
+  into output_files\ (textures, models and level data it builds from) and remembers the folder.
+  The game is never modified: levels are loose files placed next to it, which the game loads instead
+  of its own. `python d2mod.py uninstall --all` puts the folder back exactly as it was.
+
+====================================================================================================
+0b. THE WINDOW (no typing)
+====================================================================================================
+  Double-click d2mod_gui.pyw (or: python d2mod_gui.pyw). Every button runs the same d2mod.py command
+  shown in the log on the right: setup, build, check, open in Blender, pack, install, uninstall, the
+  campaign buttons (5b), game parts, texture catalogue, music list. Errors are red, warnings orange.
+
+====================================================================================================
+1. PLAYING SOMEONE'S LEVEL
+====================================================================================================
+    python d2mod.py install their_level.d2mod.zip      -> built on your PC and installed
+  A campaign pack (several rooms, made with `pack --campaign`) installs the same way: every room is
+  unpacked and built in order.
+  Start the game, New Game: you start in the new level (if its author set start_here).
+    python d2mod.py list                  what is installed
+    python d2mod.py uninstall <name>      remove one;   uninstall --all   remove all
+
+====================================================================================================
+2. MAKING A LEVEL - QUICK START
+====================================================================================================
+    python d2mod.py new my_level --section t6_000
+    python d2mod.py build my_level
+  Restart the game, New Game: you are in the demo scene. It has one of everything: note, save mirror,
+  pickups, postcard, locked door, a tower with ladder and elevator, an exit portal.
+  Now open levels\my_level\my_level.blend in Blender, change it, export the OBJ (see 3) over
+  my_level.obj, build again, restart the game. Repeat.
+  Section names: a letter, a digit, _, three digits (t6_000, t7_120, ...). Pick one nobody else uses.
+    Free letters (no game level starts with them): C E F G J K O Q R S T U X Y
+    Used by the game, don't take them: A B D H I L M N P V W Z. A name that already exists REPLACES
+    that game level (e.g. v0_000), so only use one of those if you really want to change that level.
+    Only T has been tested in game so far. The other free letters should work the same way.
+  When it is finished:
+    python d2mod.py pack my_level         -> packs\my_level.d2mod.zip  (only YOUR files: share this)
+
+====================================================================================================
+3. BLENDER RULES
+====================================================================================================
+  * Export: File > Export > Wavefront (.obj), Forward Axis -Z, Up Axis Y, UV Coordinates + Materials on,
+    Apply Modifiers on. Import uses the same two axes.
+  * EVERY mesh in the scene is exported: delete Blender's default cube.
+  * 1 Blender unit = 1 game unit (player eyes 1.7 high; a door is about 3.7 high).
+  * The player starts at the ORIGIN looking toward Blender -Y. Floor at height 0 there.
+  * Collision is ONE-SIDED: Overlays > Face Orientation, blue must face where the player walks.
+  * Keep the level under ~1,500 faces (the DS budget is ~2,048 per frame incl. enemies and weapons).
+  * Textures: Material > Base Color > Image Texture > a PNG from output_files\tex (the game's textures,
+    see `python d2mod.py textures` -> levels\textures.html), or your own PNG (file name max 8 characters
+    a-z 0-9 _; it is installed for you). UVs: U > Cube Projection, or no UVs (auto projection).
+    Material name flags: _2s = visible from both sides, _a16 = see-through (0..31).
+    Textures with transparent pixels (grates, bars, plants) are see-through in the game.
+  * Reuse game scenery: `python d2mod.py parts V0_000` -> levels\parts\ (Blender objects of a game level).
+    Copy models from there into your level; models are fine in a pack (see 7), textures never.
+
+====================================================================================================
+4. OBJECT NAMES
+====================================================================================================
+  anything          visible + solid (faces pointing up = floor, others = walls)
+  grass_nocol       visible, walk-through ('nocol' as its own word)
+  col_box           invisible but solid (first word 'col')
+  ref_anything      ignored (scale references)
+
+  MARKERS - a small object; only its position counts, it is not drawn (every detail: MARKERS.txt).
+  Put it on the floor where the PLAYER STANDS to use the thing. <marker>_from (optional) = the side
+  it is used from (default: from the start point), e.g. @ladder_1b_from behind the top of a ladder.
+  @spawn            where the player starts (default: the origin)
+  @exit             exit portal -> exit_to in level.cfg
+  @noexit @sigil @glow   the portal model's parts: 40 units below the floor = hidden portal
+  @pk_shank         where the shank lies (default: at the start point)
+  @save             save point (put a mirror model behind it)
+  @note_902         readable spot; text from note_902.txt (numbers 902-999, each number only once across
+                    ALL levels you make)
+  @locked           locked door, "It's locked."     @locked_902: message from locked_902.txt
+  @ladder_1a/@ladder_1b   ladder bottom/top: using one takes you to the other (more: ladder_2a/2b ...)
+  @lift_1a/@lift_1b       elevator, same idea
+  @<item name>      a pickup from [items]
+  @<prop name>      a shown-only model from [props] (doll, sigil ...), no pickup
+  @sound_<name>     walking in plays a sound from [sounds]
+  @enemy_<name>     walking in spawns an enemy from [enemies]; @enemy_<name>_at = where it appears
+  @door_<name>      an extra door (prompt) -> [doors] in level.cfg; put your own door model behind it
+  @hell_<name>      walk-in HellTransition zone (no prompt) -> [hell]; the marker's floor size = the zone
+  @chap_<name>      walk-in movie + level change -> [chapters]; floor size = the zone
+
+====================================================================================================
+5. level.cfg
+====================================================================================================
+  [level]
+  section      = t6_000         the level's name in the game
+  obj          = my_level.obj   your export
+  exit_to      = p0_000         where @exit leads (p0_000 = the start of the real game; or another level)
+  link_from    =                another level whose exit should lead here
+  start_here   = true           New Game starts in this level
+  silent       = true           no hell-machine hum
+  music        = none           none | a track number/name (`python d2mod.py music list`) | mytrack.wav
+  battle_music = 29             29 = the game's random fight music, none = silence
+  music_normalize = true        raise a quiet WAV to the game's loudness
+
+  [environment]  fog / light colours, 0-31 per channel (fog, ambient, fog_near, fog_far, ...)
+  [ini]          Sky, Snow, SnowParticles, DrawDistance, SkyColor0-3, LandColor
+
+  [items]        <name> = <kind>        + marker @<name>
+    weapons  revolver shotgun rifle flamethrower nailgun buzzsaw sledgehammer relic flashlight shank
+             dynamite (gives 255 sticks; prefer dynamite_ammo)          -> "take" prompt
+    items    pills healthpack antidote adrenaline revolver_ammo rifle_ammo nails shells aerosol
+             dynamite_ammo                                             -> picked up by walking over
+    postcard readable, kept in the inventory; text from <name>.txt
+    optional ", 90" after the kind turns the model 90 degrees. Every pickup is collected once per game.
+  [props]        <name> = doll | sigil | LEVEL:node [, yaw]   + marker @<name>: a game model that is only
+                 shown (decoration, bait). e.g. bait_doll = doll   bait_sigil = sigil
+
+  [doors]        <name> = <section> [entry]   + marker @door_<name>. self = this level (back to its start).
+  [hell]         <name> = <section> [entry]   + marker @hell_<name>: walking in flips to that section
+  [chapters]     <name> = <movie> <section> [entry]  + marker @chap_<name>: walking in plays the movie, then loads
+                 the level. <movie> = one of [movies] or a game movie (edocks, gtease, monster, end ...).
+  [movies]       <name> = card TITLE | subtitle [| seconds]    a chapter card like the game's (font, ornaments, jingle)
+                 <name> = myvideo.mp4 [, seconds]               your own video or picture (in the level folder)
+                 Rendered with Blender when you build, on every PC from its own game files: packs stay small
+                 and contain no game assets. Names: letters, digits, _ (e.g. chap6).
+                 entry = a trigger name in that level (default start).
+
+  [sounds]       <name> = LEVEL:record  copies a sound of a game level (e.g. alarm = P0_003:pacode).
+                 marker @sound_<name> plays it when walked into; without a marker a looping sound
+                 (e.g. ambience = B0_000:ambientloop) plays all the time. Some story voice lines stay silent.
+
+  [enemies]      <name> = <monster>[, count][, start][, respawn]
+                 + marker @enemy_<name> (pad) and @enemy_<name>_at (where it appears, facing the pad).
+                 `start` = already there when the level loads (only @enemy_<name> needed).
+                 `respawn` = keeps coming back after being killed (arena style); default: dead stays dead.
+    monsters  worm chestmaw security_guard screamer crying_flyer buzzsaw_flyer floor_bugs lost_soul
+              green_shooter fire_only (only fire kills it) screamer2 chained_globe armored_guard
+              armored_guard2 spiky_fatman wendigo   bosses: boss_first boss_mine boss_final
+              (or a type number 0-22; 9 and 10 are unnamed, one is the two-handed knife spider)
+
+====================================================================================================
+5b. SEVERAL ROOMS (doors back and forth, a hell twin, chapter cards)
+====================================================================================================
+  Every room is its own level: its own folder, level.cfg and section name (t6_000, t6_001, t6_002 ...).
+    python d2mod.py new hall    --section t6_000
+    python d2mod.py new cellar  --section t6_001
+  Doors point at each other. Every @door_<name> marker is also an ARRIVAL point called door_<name>,
+  so a return door puts the player back in front of the door they came through:
+    hall\level.cfg     [doors]  down = t6_001 door_up      + marker @door_down in front of the hall's door
+    cellar\level.cfg   [doors]  up   = t6_000 door_down    + marker @door_up   in front of the cellar's door
+  Names after door_ / hell_ / chap_: at most 7 characters.
+  Hell twin: build the same room twice (t6_001 normal, t7_001 hell textures/fog/sky). In the normal one
+    [hell]  flip = t7_001      + a flat marker @hell_flip across the corridor = the zone; no entry = the
+    player keeps the position. In the twin put the way back somewhere else (e.g. flip = t6_001 start).
+  Chapter card between two parts:
+    [movies]    chap6 = card CHAPTER SIX | Taken again
+    [chapters]  next  = chap6 t6_002 start          + a flat marker @chap_next (walk-in zone)
+  First room: start_here = true (New Game starts there). Enemies stay dead and pickups stay taken when
+  the player comes back to a room.
+  CAMPAIGN: the start level and every room reachable from it through exits, [doors], [hell], [chapters]:
+    python d2mod.py campaign --check     the map: every room, where each way out leads, and on which side
+                                         the player sees it (LEFT / RIGHT / STRAIGHT AHEAD from the spawn)
+    python d2mod.py campaign             check, then build + install every room in order
+    python d2mod.py campaign hall        the same, starting from levels\hall instead of start_here
+    python d2mod.py pack --campaign      packs\<start>_campaign.d2mod.zip: all rooms in one file to share
+  Errors (a way out into a section no level has, a section or note number used twice, a missing
+  marker ...) stop the build: fix them first (or add --force).
+
+====================================================================================================
+6. TEXTS
+====================================================================================================
+  note_9xx.txt, locked_9xx.txt, <postcard>.txt in the level folder. Plain text; *stars* around a word
+  highlight it. Shown in every game language.
+
+====================================================================================================
+7. SHARING - WHAT TO SHIP
+====================================================================================================
+  Ship only packs\<name>.d2mod.zip (made by `pack`): your level folder - level.cfg, OBJ/MTL/.blend,
+  your texts, your own PNGs and music. NEVER ship rom.zar, the game exe, output_files\ or built game
+  files (.SCN/.COL/~INDEX): every player builds them from their own copy with `install`.
+  NO .ZAR, EVER: the kit only reads your own rom.zar and has no tool to make one. `pack` refuses to pack
+  and `install` refuses to install anything with a .zar, .exe, .dll, .SCN/.COL/~INDEX or output_files\
+  in it - if a "pack" contains any of those, it is not a real d2mod pack: don't use it.
+  Game MODELS copied from `parts` into your level are fine. Game textures, pictures, sounds and music
+  copied out of output_files are not: copies of game textures are left out of the pack automatically,
+  your level uses them by name from each player's own copy.
+
+====================================================================================================
+8. NOT POSSIBLE (YET)
+====================================================================================================
+  Doors that open with a key/keycard, keypads and puzzles (that code exists only inside the original
+  levels), real cutscenes (only chapter cards and the game's own movies, see [movies]/[chapters]),
+  new enemy behaviour, your own sound files ([sounds] can only reuse the game's sounds).
+
+====================================================================================================
+9. TROUBLESHOOTING
+====================================================================================================
+  * Game crashes on load: read the newest bugsplat_dementium2.log*.txt in %LOCALAPPDATA%\Temp (the last
+    LoadSection line shows the level), then `python d2mod.py uninstall <name>`.
+  * Nothing happens at a marker: stand on the marker and look at the thing; use <marker>_from to choose
+    the side.
+  * The exit (or a door) does nothing: check the build output. "note: no @exit marker -> the level has
+    no way out" means @exit is missing - @exit_from alone is NOT an exit (it only picks the side).
+    Easy to lose when renaming or deleting markers in Blender. Your own door model never opens anything:
+    the marker in front of it does.
+  * You fall through the floor: the floor's faces point down (blue side must be up).
+  * A model (door, sign, single plane) is invisible in game: the game draws only the FRONT of a face.
+    In Blender turn on Face Orientation (Overlays): blue must face the player. Red -> Mesh > Normals > Flip.
+    Also keep it ~0.1 in front of a wall, or it flickers into the wall.
+  * `python d2mod.py check` (or the Check button) finds most mistakes before you build: missing markers,
+    names too long, unknown monsters/items, note numbers used twice, exits into levels that don't exist.
+  * Left and right: in Blender the player looks along -Y at the spawn (OBJ: +Z), and Blender's +X is the
+    player's LEFT. `python d2mod.py campaign --check` prints the side of every exit and door.
+  * `python d2mod.py chain` shows where New Game starts and where every exit leads (installed levels).

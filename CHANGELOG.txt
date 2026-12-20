@@ -1,0 +1,15 @@
+D2 MOD KIT - CHANGELOG
+
+0.9 beta (2026-12-20) - first public release
+  Levels:   geometry + textures from Blender (OBJ/.blend), collision, spawn, exit portal, save points, notes,
+            locked doors with messages, pickups and weapons, postcards, ladders, elevators, props
+            (shown-only game models), music (game tracks or your own WAV), game sounds, environment
+            (fog, light, sky, snow), enemies incl. bosses (dead stays dead, or respawn).
+  Rooms:    several rooms linked by doors with named arrival points, hell twins (HellTransition zones),
+            chapter cards and your own videos as game cinemas ([movies] + [chapters]).
+  Tools:    setup / new / build / check / campaign / pack / install / uninstall [--all] / list / chain /
+            parts / textures / music / movie / version, and the window d2mod_gui.pyw.
+  Sharing:  packs (.d2mod.zip) carry only your own files; pack and install refuse game files
+            (.zar, .exe, .dll, built .SCN/.COL/~INDEX, output_files); copies of game textures are left out.
+  Not possible yet: key/keycard doors, keypads and puzzles, real cutscenes, own sound effects.
+  License:  MIT (LICENSE.txt). Made with AI help; contributions are reviewed and tested by a human.
