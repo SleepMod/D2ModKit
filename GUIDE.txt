@@ -3,6 +3,10 @@ Custom levels for Dementium II (PC). Everything is typed in PowerShell inside th
 Needs: Python 3 with numpy (pip install numpy), your own copy of the game. Blender is optional (to model).
 No game files: the kit and its packs never contain a .zar, the game exe or game data (see 7).
 
+Tip for level makers: copy your whole Dementium II folder somewhere else (e.g. Desktop) and point setup at the copy. 
+Your Steam install stays untouched, and Steam updates or file checks can't interfere. 
+Players who only install packs can use the Steam folder directly.
+
 ====================================================================================================
 0. SETUP (once)
 ====================================================================================================
