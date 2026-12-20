@@ -1,7 +1,5 @@
 # D2 MOD KIT 0.9 beta - custom levels for Dementium II (PC)
 
----
-
 BETA: the features in GUIDE.txt were tested in game, except the newest one ([props]). Expect rough
 edges. Your game is never changed permanently: `python d2mod.py uninstall --all` puts the game folder
 back exactly as it was.
