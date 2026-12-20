@@ -51,3 +51,4 @@ Some images about the tool and what has been done with it:
 </p>
 
 [![Watch the trailer](https://github.com/user-attachments/assets/219d5de5-9a4e-401d-b0b2-9f0603edbf24)](https://streamable.com/5a48au)
+▶ **[Watch the video on Streamable](https://streamable.com/5a48au)**
