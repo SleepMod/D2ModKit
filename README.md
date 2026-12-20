@@ -40,3 +40,14 @@ LICENSE AND HOW THIS KIT WAS MADE
   (Claude). The reverse engineering was checked in the real game, and every feature was tested in
   game except the ones marked as untested. Contributions (pull requests, patches) are welcome; each
   one is reviewed and tested by a human before it is merged.
+
+Some images about the tool and what has been done with it:
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/202d46f8-e1aa-4546-b282-3d69717c6cf3" width="49%">
+  <img src="https://github.com/user-attachments/assets/7fe12ecb-0b9a-4ecb-9a57-afeb11a579d2" width="49%">
+  <img src="https://github.com/user-attachments/assets/219d5de5-9a4e-401d-b0b2-9f0603edbf24" width="49%">
+  <img src="https://github.com/user-attachments/assets/43a1526f-0832-43c0-8f97-b1746ab1fced" width="49%">
+  <img src="https://github.com/user-attachments/assets/66c1de29-9b2a-426e-8be1-7616800f38f9" width="98%">
+</p>
+
+[![Watch the trailer](https://github.com/user-attachments/assets/219d5de5-9a4e-401d-b0b2-9f0603edbf24)](https://streamable.com/5a48au)
