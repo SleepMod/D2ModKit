@@ -1,2 +1,40 @@
-# D2DevKit
-Dementium II modding tools and official installer for mods.
+D2 MOD KIT 0.9 beta - custom levels for Dementium II (PC)
+
+BETA: the features in GUIDE.txt were tested in game, except the newest one ([props]). Expect rough
+edges. Your game is never changed permanently: `python d2mod.py uninstall --all` puts the game folder
+back exactly as it was.
+Found a bug? Report it where you downloaded the kit; please add the command you ran and its output.
+---
+NO GAME FILES. NOT IN THIS KIT, NOT IN ANY PACK IT MAKES.
+---
+  * This kit contains NO game data: no rom.zar (or any other .zar), no game exe or DLLs, no textures,
+    models, sounds, music or levels from the game. You need your own copy of Dementium II.
+  * The kit only READS your own rom.zar, on your own PC (`setup` extracts it into output_files\ for the
+    builder). It never changes rom.zar or the game exe, and it has no tool to make or repack a .zar.
+  * Level packs (.d2mod.zip) carry the level's source files: level.cfg, Blender/OBJ files, texts, own
+    pictures and music. Game textures are never packed (copies are left out automatically): levels
+    use them by name from each player's own copy. Every player builds the game files themselves.
+  * Enforced, not just promised: `pack` refuses to pack, and `install` refuses to install, anything
+    containing a .zar, .exe, .dll, built level files (.SCN/.COL/~INDEX) or extracted game data.
+  * Please don't share output_files\, the game's files or anything extracted from them.
+---
+
+1. Install Python 3 (python.org, tick "Add to PATH"), then in PowerShell:  pip install numpy
+2. Open PowerShell in this folder (Shift + right-click > "Open PowerShell window here") and run:
+       python d2mod.py setup
+3. Play a level someone made:   python d2mod.py install their_level.d2mod.zip
+   Make your own:               python d2mod.py new my_level --section t6_000
+                                python d2mod.py build my_level
+
+Prefer buttons? Double-click d2mod_gui.pyw: a window for every command (setup, build, campaign, packs ...).
+Everything else: GUIDE.txt.   All commands: python d2mod.py
+`python d2mod.py uninstall --all` puts your game folder back exactly as it was.
+What changed between versions: CHANGELOG.txt.
+
+LICENSE AND HOW THIS KIT WAS MADE
+  The kit is free and open under the MIT license (LICENSE.txt): use it, change it, share it, even in
+  your own projects, as long as you keep the license file with it. Dementium II itself is not covered.
+  AI was used: much of the kit's code and documentation was written with the help of an AI assistant
+  (Claude). The reverse engineering was checked in the real game, and every feature was tested in
+  game except the ones marked as untested. Contributions (pull requests, patches) are welcome; each
+  one is reviewed and tested by a human before it is merged.
