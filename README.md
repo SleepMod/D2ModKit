@@ -7,9 +7,8 @@ Found a bug? Report it where you downloaded the kit or me on discord: `synzd`
 Please add the command you ran and its output.
 
 ---
-NO GAME FILES. NOT IN THIS KIT, NOT IN ANY PACK IT MAKES.
+# NO GAME FILES. NOT IN THIS KIT, NOT IN ANY PACK IT MAKES.
 
----
   * This kit contains NO game data: no rom.zar (or any other .zar), no game exe or DLLs, no textures,
     models, sounds, music or levels from the game. You need your own copy of Dementium II.
   * The kit only READS your own rom.zar, on your own PC (`setup` extracts it into output_files\ for the
