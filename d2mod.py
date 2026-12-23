@@ -6,7 +6,8 @@ FIRST TIME
 MAKING LEVELS
     python d2mod.py new <name> --section t6_000   new level in levels\<name>\ (demo scene with every feature,
                                                   .blend included if Blender is set up)
-    python d2mod.py build <name>             build it and install it into the game (New Game starts there)
+    python d2mod.py build <name> [--reload]  build it and install it into the game (New Game starts there);
+                                             --reload = hot reload in the running game (needs the runtime)
     python d2mod.py check [name ...]         find mistakes in your levels before building (all levels by default)
     python d2mod.py campaign [start] [--check]   follow the exits/doors from the start level, check and build
                                              every room on the way (start = the level with start_here = true)
@@ -25,16 +26,32 @@ PLAYING LEVELS
     python d2mod.py uninstall <name|section> remove one level from the game
     python d2mod.py uninstall --all          remove every kit level, restore the game's ~INDEX / VILLAGE.INI
     python d2mod.py version                  kit version
+    python d2mod.py guide                    open the documentation (D2ModKit_Guide.html, all of it in tabs)
+    python d2mod.py verify                   check the kit against its signed file list (nothing changed?)
+
+RUNTIME (optional, RUNTIME.txt): key doors, story flags, camera, warps, gravity ... + a terminal for modders
+    python d2mod.py runtime install          put the D2ModKit Runtime (avrt.dll) next to the game (signed DLL only)
+    python d2mod.py runtime console on|off   the terminal window with commands (for modders; players: off)
+    python d2mod.py runtime status           installed? which version? console on?
+    python d2mod.py runtime uninstall        remove it again (uninstall --all does it too)
 
 The game itself (rom.zar, exe) is never modified: levels are loose files next to it, which the game
-loads instead of its own. See GUIDE.txt.
+loads instead of its own. The runtime only changes the running game in memory. See GUIDE.txt.
 """
-import configparser, os, re, shutil, subprocess, sys, zipfile
+import os, sys
+# Never run cached bytecode from inside the kit: a planted tools\__pycache__\*.pyc would run instead of the signed
+# .py (and `verify` could not see it). Python then caches outside the kit only (or not at all).
+sys.dont_write_bytecode = True
+sys.pycache_prefix = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "D2ModKit", "pycache")
+import configparser, re, shutil, subprocess, zipfile
 
-VERSION = "0.9 beta"
+VERSION = "1.0"
 # "Buy me a coffee" link, shown in the window (button), `python d2mod.py version` and README.txt.
 # Empty = no button / no line. make_kit.py copies it into the README.
-SUPPORT_URL = ""
+SUPPORT_URL = "https://ko-fi.com/sleepmod"
+# Where the official kit is downloaded (shown in README "CHECKING YOUR DOWNLOAD" and `version`), e.g.
+# "github.com/<you>/D2ModKit and nexusmods.com/<game>/mods/<id>". Empty = "the author's GitHub and Nexus Mods pages".
+OFFICIAL_PAGES = "https://www.nexusmods.com/profile/BMO37 (Nexus Mods)"
 
 KIT = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(KIT, "tools")
@@ -100,8 +117,11 @@ def setup():
 def level_section(name):
     p = os.path.join(LEVELS, name, "level.cfg")
     if os.path.exists(p):
-        c = configparser.ConfigParser(inline_comment_prefixes=(";", "#")); c.read(p, encoding="utf-8-sig")
-        return c["level"].get("section", "").strip().lower()
+        try:
+            c = configparser.ConfigParser(inline_comment_prefixes=(";", "#")); c.read(p, encoding="utf-8-sig")
+            return c["level"].get("section", "").strip().lower() if c.has_section("level") else ""
+        except configparser.Error:
+            return ""
     return name.lower()
 
 def pack(name):
@@ -109,8 +129,11 @@ def pack(name):
     if not os.path.exists(os.path.join(src, "level.cfg")):
         sys.exit(f"levels\\{name}\\level.cfg not found")
     from campaign import forbidden
-    bad = [(os.path.join(r, f), forbidden(os.path.join(r, f))) for r, ds, fs in os.walk(src) for f in fs
-           if forbidden(os.path.join(r, f))]
+    from campaign import pack_type_ok
+    bad = []
+    for r, ds, fs in os.walk(src):
+        ds[:] = [d for d in ds if d not in SKIP]
+        bad += [(os.path.join(r, f), forbidden(os.path.join(r, f))) for f in fs if forbidden(os.path.join(r, f))]
     if bad:
         for p, why in bad:
             print(f"ERROR   {os.path.relpath(p, LEVELS)}: {why}")
@@ -118,7 +141,7 @@ def pack(name):
     os.makedirs(PACKS, exist_ok=True)
     out = os.path.join(PACKS, f"{name}.d2mod.zip")
     game_tex = {f.lower() for f in os.listdir(os.path.join(DUMP, "tex"))} if os.path.isdir(os.path.join(DUMP, "tex")) else set()
-    n, warn = 0, []
+    n, warn, other = 0, [], []
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for root, dirs, files in os.walk(src):
             dirs[:] = [d for d in dirs if d not in SKIP]
@@ -127,11 +150,16 @@ def pack(name):
                     continue
                 if f.lower() in game_tex:
                     warn.append(f); continue          # a copy of a game texture: never ship it
+                if not pack_type_ok(f):
+                    other.append(f); continue         # packs carry no code and nothing unknown
                 p = os.path.join(root, f)
                 z.write(p, os.path.join(name, os.path.relpath(p, src))); n += 1
     print(f"{out}: {n} files")
     if warn:
         print("left out (copies of game textures, every player has them already):", ", ".join(warn))
+    if other:
+        print("left out (not a level file type: packs carry only level sources, pictures, sounds, videos, texts):",
+              ", ".join(sorted(set(other))))
     print("Share this zip. Players install it with:  python d2mod.py install " + os.path.basename(out))
 
 def install(zpath):
@@ -140,10 +168,17 @@ def install(zpath):
         names = z.namelist()
         if any(".." in n or n.startswith(("/", "\\")) or ":" in n for n in names):
             sys.exit("unsafe paths in the zip")
-        from campaign import forbidden
+        from campaign import forbidden, pack_type_ok
         bad = [f"{n}: {forbidden(n)}" for n in names if forbidden(n)]
-        if bad:                                       # a real pack never contains game files or programs
+        bad += [f"{n}: not a level file type (a pack carries only level sources, pictures, sounds, videos, texts)"
+                for n in names if not n.endswith("/") and not forbidden(n) and not pack_type_ok(n)]
+        if bad:                                       # a real pack never contains game files, programs or scripts
             sys.exit("NOT installed - this pack contains files a d2mod pack must never have:\n  " + "\n  ".join(bad))
+        infos = z.infolist()
+        total = sum(i.file_size for i in infos)
+        if len(infos) > 5000 or total > 2 * 1024 ** 3 or any(i.file_size > 1024 ** 3 for i in infos):
+            sys.exit(f"NOT installed - the pack is far too big for a level ({len(infos)} files, {total // 1024 ** 2} MB unpacked)")
+        kit_warning()
         if "campaign.txt" in names:                   # several rooms, built in the listed order
             return install_campaign(z)
         top = {n.split("/")[0] for n in names}
@@ -183,7 +218,15 @@ def uninstall(arg):
     need_setup()
     secs = installed() if arg == "--all" else [level_section(arg)]
     for s in secs:
-        run_tool(["remove", s])
+        try:
+            run_tool(["remove", s])
+        except SystemExit as e:                  # one broken level must not stop --all from cleaning up the rest
+            if arg != "--all":
+                raise
+            print(f"could not remove {s}: {e}")
+            orphan = os.path.join(KIT, "_installed", s.upper() + ".txt")
+            if os.path.exists(orphan) and not os.path.exists(os.path.join(KIT, "mods", s.upper() + ".SCN")):
+                os.remove(orphan); print(f"  (removed its leftover list _installed\\{s.upper()}.txt)")
     if arg == "--all":                       # put ~INDEX / VILLAGE.INI back exactly as found at setup
         game = read_kit()["game"]
         ab = os.path.join(BACKUP, "absent.txt")
@@ -194,10 +237,170 @@ def uninstall(arg):
                 shutil.copyfile(b, g); print("restored", rel)
             elif rel in absent and os.path.exists(g):
                 os.remove(g); print("removed loose", rel, "(the game uses its own again)")
-        for d in ("CONFIG", "EN", "DE", "FR", "IT", "SP", "MUSIC", "tex"):   # folders the kit created, if empty
+        runtime_uninstall(game)
+        for d in ("CONFIG", "EN", "DE", "FR", "IT", "SP", "MUSIC", "MOVIES", "tex", "D2Events"):   # folders the kit created, if empty
             p = os.path.join(game, d)
             if os.path.isdir(p) and not os.listdir(p):
                 os.rmdir(p)
+
+# ---- D2ModKit Runtime (runtime\avrt.dll in the kit; RUNTIME.txt) --------------------------------------------
+RUNTIME_DLL = os.path.join(KIT, "runtime", "avrt.dll")
+EXE_104 = (0x6AE2A3CD, 0xC21000)          # Steam 1.0.4: PE TimeDateStamp, SizeOfImage
+
+def exe_version_ok(game):
+    import struct
+    try:
+        b = open(os.path.join(game, "Dementium II.exe"), "rb").read(4096)
+        pe = struct.unpack_from("<I", b, 0x3C)[0]
+        return struct.unpack_from("<I", b, pe + 8)[0] == EXE_104[0] and struct.unpack_from("<I", b, pe + 0x50)[0] == EXE_104[1]
+    except (OSError, struct.error):
+        return False
+
+def runtime_version(path):
+    b = open(path, "rb").read()
+    m = re.search(rb"D2ModKit Runtime ([0-9][0-9a-z .]*?) for Dementium", b)
+    return m.group(1).decode() if m else None
+
+def runtime_state(game):
+    """(state, version): state None / 'runtime' / 'devhook' / 'other'."""
+    p = os.path.join(game, "avrt.dll")
+    if not os.path.exists(p):
+        return None, None
+    b = open(p, "rb").read()
+    if b"D2ModKit Runtime" in b:
+        return "runtime", runtime_version(p)
+    return ("devhook" if b"devhook for Dementium II" in b else "other"), None
+
+def runtime_ini(game, console=None):
+    d = os.path.join(game, "D2Runtime"); p = os.path.join(d, "runtime.ini")
+    on = False
+    if os.path.exists(p):
+        on = any(re.fullmatch(r"\s*console\s*=\s*(1|on|true|yes)\s*", l, re.I) for l in open(p, encoding="utf-8-sig"))
+    if console is None:
+        return on
+    os.makedirs(d, exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("; D2ModKit Runtime settings (python d2mod.py runtime console on|off). Restart the game after a change.\n"
+                f"; console = terminal window with commands, hotkeys = F5-F9 (default: same as console)\n"
+                f"console = {1 if console else 0}\n")
+    return console
+
+def runtime(args):
+    k = need_setup(); game = k["game"]
+    sub = args[0] if args else "status"
+    state, ver = runtime_state(game)
+    if sub == "status":
+        kit_ver = runtime_version(RUNTIME_DLL) if os.path.exists(RUNTIME_DLL) else None
+        print(f"kit runtime: {kit_ver or 'missing (runtime\\avrt.dll)'}")
+        print(f"game folder: {game}")
+        print("  exe: " + ("Dementium II 1.0.4 (Steam) - supported" if exe_version_ok(game) else
+                          "NOT the Steam 1.0.4 exe: the runtime stays inactive there"))
+        print("  installed: " + {None: "no", "runtime": f"D2ModKit Runtime {ver}", "devhook": "the private devhook (dev tool)",
+                                 "other": "an unknown avrt.dll (not ours)"}[state])
+        if state == "runtime":
+            print(f"  console: {'on' if runtime_ini(game) else 'off'}" + ("   (kit has a newer one: runtime install)"
+                  if kit_ver and ver != kit_ver else ""))
+    elif sub == "install":
+        if not os.path.exists(RUNTIME_DLL):
+            sys.exit("runtime\\avrt.dll is missing from the kit (download the kit again from the official page)")
+        import d2sign
+        want = d2sign.listed_hash(KIT, "runtime/avrt.dll")
+        have = d2sign.sha256(RUNTIME_DLL)
+        if want != have and "--unsigned" not in args:
+            sys.exit("NOT installed: runtime\\avrt.dll is not the DLL signed for this kit"
+                     + (" (the signed list is missing or its signature is wrong)" if want is None else " (the file was changed)")
+                     + ".\nGet the kit again from the official page. (Developers testing their own build: add --unsigned.)")
+        if want != have:
+            print("WARNING: installing an UNSIGNED runtime DLL (--unsigned)")
+        if state in ("devhook", "other"):
+            sys.exit(f"{game}\\avrt.dll exists and is not the D2ModKit Runtime ({state}): not overwritten. "
+                     "Remove it yourself if you know what it is.")
+        if not exe_version_ok(game):
+            print("WARNING: this is not the Steam 1.0.4 exe. The runtime installs, but stays inactive (the game runs unchanged).")
+        try:
+            shutil.copyfile(RUNTIME_DLL, os.path.join(game, "avrt.dll"))
+        except PermissionError:
+            sys.exit("could not write avrt.dll: close the game first")
+        if "--console" in args or not os.path.exists(os.path.join(game, "D2Runtime", "runtime.ini")):
+            runtime_ini(game, console="--console" in args)
+        print(f"installed D2ModKit Runtime {runtime_version(RUNTIME_DLL)} -> {game}\\avrt.dll"
+              f" (console {'on' if runtime_ini(game) else 'off'}). Start the game normally.")
+    elif sub == "console" and len(args) == 2 and args[1] in ("on", "off"):
+        if state != "runtime":
+            print("note: the runtime is not installed yet (python d2mod.py runtime install)")
+        runtime_ini(game, console=args[1] == "on")
+        print(f"console {args[1]} (restart the game)")
+    elif sub == "uninstall":
+        runtime_uninstall(game, state)
+    else:
+        sys.exit("python d2mod.py runtime install [--console] [--unsigned] | uninstall | status | console on|off")
+
+def runtime_uninstall(game, state=None):
+    if state is None:
+        state, _ = runtime_state(game)
+    if state in ("devhook", "other"):
+        print(f"avrt.dll in the game folder is not the D2ModKit Runtime ({state}): left alone"); return
+    if state == "runtime":
+        try:
+            os.remove(os.path.join(game, "avrt.dll"))
+        except PermissionError:
+            sys.exit("could not remove avrt.dll: close the game first")
+        print("removed avrt.dll (D2ModKit Runtime)")
+    d = os.path.join(game, "D2Runtime")
+    if os.path.isdir(d):
+        shutil.rmtree(d); print("removed D2Runtime\\ (runtime settings, log, bookmarks)")
+
+# ---- signed file list (tools\d2sign.py, SHA256SUMS.txt + .sig) ---------------------------------------------
+def verify_kit(quiet=False):
+    """Checks every kit file against the signed list. Returns True if signed by the official key and unchanged."""
+    import d2sign
+    sig_ok, probs, n = d2sign.check(KIT)
+    fp = d2sign.fingerprint(bytes.fromhex(d2sign.PUBLIC_KEY))
+    good = bool(sig_ok) and not probs
+    if quiet:
+        return good
+    print(f"D2 Mod Kit {VERSION} - official signing key fingerprint {fp}")
+    print("  (compare it with the one on the official download page)")
+    if sig_ok is None:
+        print("  file list: NOT SIGNED (SHA256SUMS.sig missing) - not an official build" if os.path.exists(os.path.join(KIT, d2sign.LIST))
+              else "  file list: MISSING (SHA256SUMS.txt) - not an official build, or a very old one")
+    elif not sig_ok:
+        print("  file list: SIGNATURE WRONG - the list was changed, or it was not signed with the official key")
+    else:
+        print(f"  file list: signed with the official key, {n} files unchanged")
+    for kind, rel in probs:
+        print(f"  {kind:12} {rel}" + ("   (cached Python code: delete that __pycache__ folder)" if "__pycache__" in rel else ""))
+    k = read_kit()
+    if k:
+        print(f"  kit.cfg: game = {k.get('game', '')}   blender = {k.get('blender', '') or '-'}")
+        b = k.get("blender", "")
+        if b and (os.path.abspath(b).lower().startswith(os.path.abspath(KIT).lower() + os.sep)
+                  or os.path.basename(b).lower() != "blender.exe"):
+            print("  KIT.CFG: the blender path is not a normal blender.exe outside the kit - run setup again")
+            good = False
+    if good:
+        print("OK: this kit is exactly the official release.")
+    else:
+        print("NOT OK. If you changed kit files yourself, that's fine. Otherwise get the kit again from the official page.")
+    return good
+
+def kit_warning():
+    """One line when the kit's code differs from the signed release (installing someone's pack: worth knowing)."""
+    try:
+        if not verify_kit(quiet=True):
+            print("note: this kit differs from the signed official release (python d2mod.py verify shows how).")
+    except Exception as e:                         # never block installing because of the check itself
+        print(f"note: kit check skipped ({e})")
+
+def started_by_double_click():
+    """True when Windows opened a console just for us (double-click in Explorer), not from PowerShell/cmd."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        return ctypes.windll.kernel32.GetConsoleProcessList((ctypes.c_uint * 4)(), 4) <= 1
+    except Exception:
+        return False
 
 def run_tool(args):
     import blender_level
@@ -207,10 +410,21 @@ def run_tool(args):
 def main():
     a = sys.argv[1:]
     if not a or a[0] in ("-h", "--help", "help"):
-        print(f"D2 Mod Kit {VERSION}"); print(__doc__); return
+        print(f"D2 Mod Kit {VERSION}"); print(__doc__)
+        if not a and started_by_double_click():
+            print("=" * 100)
+            print("This is a command tool: double-clicking it only shows this help.")
+            print("  * Prefer buttons? Double-click  d2mod_gui.pyw  (the kit's window).")
+            print("  * Commands: open PowerShell in this folder (Shift + right-click > 'Open PowerShell window here')")
+            print("    and type, for the first time:   python d2mod.py setup")
+            print("  * Everything explained: double-click  D2ModKit_Guide.html")
+            input("\nPress Enter to close this window.")
+        return
     cmd = a[0]
     if cmd in ("version", "--version", "-v"):
         print(f"D2 Mod Kit {VERSION}")
+        if OFFICIAL_PAGES:
+            print(f"Official downloads only: {OFFICIAL_PAGES}")
         if SUPPORT_URL:
             print(f"Like the kit? Buy me a coffee: {SUPPORT_URL}")
         return
@@ -241,6 +455,13 @@ def main():
         install(a[1])
     elif cmd == "uninstall" and len(a) == 2:
         uninstall(a[1])
+    elif cmd == "runtime":
+        runtime(a[1:])
+    elif cmd == "guide":
+        p = os.path.join(KIT, "D2ModKit_Guide.html")
+        os.startfile(p if os.path.exists(p) else os.path.join(KIT, "GUIDE.txt"))
+    elif cmd == "verify":
+        sys.exit(0 if verify_kit() else 1)
     elif cmd == "list":
         print("installed kit levels:", ", ".join(installed()) or "none")
     elif cmd == "movie":

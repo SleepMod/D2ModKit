@@ -1,4 +1,4 @@
-D2 MOD KIT - GUIDE (0.9 beta)
+D2 MOD KIT - GUIDE (1.0)
 Custom levels for Dementium II (PC). Everything is typed in PowerShell inside the kit folder.
 Needs: Python 3 with numpy (pip install numpy), your own copy of the game. Blender is optional (to model).
 No game files: the kit and its packs never contain a .zar, the game exe or game data (see 7).
@@ -42,6 +42,8 @@ Players who only install packs can use the Steam folder directly.
   pickups, postcard, locked door, a tower with ladder and elevator, an exit portal.
   Now open levels\my_level\my_level.blend in Blender, change it, export the OBJ (see 3) over
   my_level.obj, build again, restart the game. Repeat.
+  Faster with the runtime (5c): `python d2mod.py build my_level --reload` while the game runs = the
+  changed level is reloaded in game, no restart (new levels, textures and texts still need a restart).
   Section names: a letter, a digit, _, three digits (t6_000, t7_120, ...). Pick one nobody else uses.
     Free letters (no game level starts with them): C E F G J K O Q R S T U X Y
     Used by the game, don't take them: A B D H I L M N P V W Z. A name that already exists REPLACES
@@ -96,6 +98,8 @@ Players who only install packs can use the Steam folder directly.
   @door_<name>      an extra door (prompt) -> [doors] in level.cfg; put your own door model behind it
   @hell_<name>      walk-in HellTransition zone (no prompt) -> [hell]; the marker's floor size = the zone
   @chap_<name>      walk-in movie + level change -> [chapters]; floor size = the zone
+  RUNTIME (5c/5d):  @kdoor_<name> key/flag door, @rdoor_<name> random door, walk-in zones @flag_<name>
+                    @cam_<name> @warp_<name> (+ @warp_<name>_to) @grav_<name>, @ev_<name> event zone
 
 ====================================================================================================
 5. level.cfg
@@ -176,6 +180,85 @@ Players who only install packs can use the Steam folder directly.
   marker ...) stop the build: fix them first (or add --force).
 
 ====================================================================================================
+5c. RUNTIME FEATURES (key doors, story flags, camera, warps, gravity)
+====================================================================================================
+  These need the D2ModKit Runtime, a small add-on that changes the running game in memory only
+  (RUNTIME.txt). Without it the spots do nothing. Players of your level need it too:
+    python d2mod.py runtime install          (once; `runtime uninstall` removes it)
+  `check` and `build` warn when a level uses these and the runtime is missing.
+  Story flags: numbers 0..49 are yours, 50..99 are used automatically by consume doors. They are saved
+  with the game. Several levels can share a flag (a lever in one room opens a door in another).
+
+  [keydoors]     <name> = <key> <section|self> [entry] [lock N] [consume [unlock N]]  + marker @kdoor_<name>
+    <key>  keycard inn_key skeleton_key boat_key chaplain_key shovel bones fumigator red_book battery
+           (put one in [items] as a pickup, e.g.  card = keycard), an item number, or flag:<n>
+    keep (default)  the door opens while the key is in the inventory (a master key)
+    consume         examining the door uses the key up, shows the unlock text (kdoor_<name>_unlock.txt,
+                    default the game's "The keycard unlocked the gate.") and the door stays open for good
+    lock N          the locked message = kdoor_<name>.txt, number N (902-999); without it "It's locked."
+    flag:<n>        open while story flag n is set (set it with [flags] or an event)
+    noflag:<n>      open UNTIL flag n is set: the way back that locks behind you ("flag set n" in an event)
+    e.g.   gate = keycard t3_001 start lock 950 consume       crypt = skeleton_key self
+           fdoor = flag:1 t3_002                             back = noflag:5 t3_000 door_in
+  [randomdoors]  <name> = <section> [entry] | <section> [entry] | ...   + marker @rdoor_<name>
+                 a new random target every time the player walks up to it (self = this level).
+  [flags]        <name> = set N | clear N   + zone @flag_<name>: walking in sets / clears flag N.
+  [camera]       <name> = ...   + zone @cam_<name>. Add "while" = back to normal when the player leaves.
+                 fov <degrees> [seconds] [while]      field of view (game: 54 walking, 62 running)
+                 roll <degrees> [seconds] [while]     tilted view
+                 height <metres> [seconds] [while]    eye height (negative = lower, crawling)
+                 fov|roll|height default [seconds]    back to normal
+                 sway <roll> [height] [period] [while]   drunk camera (e.g. sway 6 0.1 3 while)
+                 shake <1..255> [decay]               the game's own screen shake (e.g. shake 60 1)
+                 turn <degrees>                       spins the player around
+  [warps]        <name> = keep|drop [turn <degrees>]   + zone @warp_<name> + target marker @warp_<name>_to
+                 keep = the player's offset to the zone is kept (build two identical spots: seamless),
+                 drop = lands on the target. Put the target outside every warp zone.
+  [gravity]      <name> = <scale> [while] [high <m>]   + zone @grav_<name> (12 m high by default)
+                 1 normal, 0.3 moon, 2 heavy, 0 floating, negative = updraft (lifts you up)
+                 <name> = flip [seconds] [eye <m>] [while] [high <m>]   walk on the CEILING: the view turns
+                 upside down, controls are mirrored back, the weapon is hidden, Space jumps off the ceiling.
+                 Make the zone exactly as high as the room (high = ceiling height) and give the room a ceiling.
+  [level] gravity = <scale>   gravity for the whole level. Every other level is back to normal.
+
+====================================================================================================
+5d. EVENTS (runtime): "when this happens, do that, then that"
+====================================================================================================
+  One line per event in level.cfg. Walking into the zone @ev_<name> runs it (the marker's floor size is the
+  zone, like @hell_); "onload" runs it when the level loads; without a zone it runs only when another event
+  calls it (event <name>). Name: letters, digits, _ (at most 9 for a zone marker).
+    [events]
+    <name> = [once] [onload] [if <condition> [and <condition> ...]] : <action> | <action> | ... | leave: <action> | ...
+  once      only the first time, ever (remembered in the save)
+  leave:    the actions after it run when the player walks out of the zone again
+  Conditions:  flag N   not flag N   has <key>   not has <key>   picked <item>   chance <percent>
+    has = in the inventory (keys: keycard inn_key skeleton_key ...); picked = picked up once (also your [items])
+  Actions (run one after the other; "wait" pauses only this event):
+    wait <seconds>                          message "Some text"   or   message N (text from message_N.txt)
+    flag set N | flag clear N | flag toggle N                     give <item> | take <item>
+    sound <name> | stopsound <name>         (a [sounds] entry; it needs no marker)
+    enemy <name>                            (an [enemies] entry; only @enemy_<name>_at needed: where it appears)
+    music level [fade s] | music stop       (the level's own [level] music: start / stop it; other tracks: no)
+    hud off | hud on                        (hide the HUD for a scene)
+    fov | roll | height <value> [seconds]   (or default)           sway R H P | sway off   shake S D   turn D
+    gravity <scale> | gravity default       flip [seconds] | unflip [seconds]
+    tp <marker>  (or tp spawn)              load <section|self> [entry]                   event <other name>
+    env <seconds> fog=r,g,b fog_far=8 ...   (fog/light fade, fields as [environment])   env <seconds> default
+    hide <node> | show <node>               trigger on|off <name>   game <Action> <arg>   (advanced)
+    log <text>                              (a line in the runtime terminal / runtime.log, for testing)
+  Examples:
+    scare = once if has keycard : wait 1.5 | message "Something moved behind you." | shake 80 1 | sound scream | enemy ghost
+    dark  = : env 2 fog=0,0,0 fog_far=6 | hud off | leave: env 2 default | hud on
+    intro = onload once : wait 2 | message "Where am I?"
+    trap  = once : flag set 5 | sound slam            (+ [keydoors] back = noflag:5 t3_000 door_in: the door locks)
+    lever = : flag toggle 2 | message "Something clicked far away."
+    end   = once if flag 2 and picked red_book : wait 1 | load t4_000 start
+  Test in game with the terminal on: `events` lists them, `event <name>` runs one, each action prints a line.
+  Messages: use no ";" or "#" after a space inside a level.cfg line (those start a comment). A message is
+  shown after the other actions of the same moment; put "wait 1" before the next actions if they should
+  wait until the player has read it.
+
+====================================================================================================
 6. TEXTS
 ====================================================================================================
   note_9xx.txt, locked_9xx.txt, <postcard>.txt in the level folder. Plain text; *stars* around a word
@@ -190,6 +273,8 @@ Players who only install packs can use the Steam folder directly.
   NO .ZAR, EVER: the kit only reads your own rom.zar and has no tool to make one. `pack` refuses to pack
   and `install` refuses to install anything with a .zar, .exe, .dll, .SCN/.COL/~INDEX or output_files\
   in it - if a "pack" contains any of those, it is not a real d2mod pack: don't use it.
+  Packs never contain code: `pack` leaves out anything that is not a level file (scripts, programs ...)
+  and `install` refuses such a pack. Only level.cfg, OBJ/MTL/.blend, texts, pictures, sounds and videos.
   Game MODELS copied from `parts` into your level are fine. Game textures, pictures, sounds and music
   copied out of output_files are not: copies of game textures are left out of the pack automatically,
   your level uses them by name from each player's own copy.
@@ -197,8 +282,8 @@ Players who only install packs can use the Steam folder directly.
 ====================================================================================================
 8. NOT POSSIBLE (YET)
 ====================================================================================================
-  Doors that open with a key/keycard, keypads and puzzles (that code exists only inside the original
-  levels), real cutscenes (only chapter cards and the game's own movies, see [movies]/[chapters]),
+  Keypads and puzzles (that code exists only inside the original levels; key doors and scripted events:
+  see 5c / 5d), real cutscenes (only chapter cards and the game's own movies, see [movies]/[chapters]),
   new enemy behaviour, your own sound files ([sounds] can only reuse the game's sounds).
 
 ====================================================================================================
@@ -221,3 +306,9 @@ Players who only install packs can use the Steam folder directly.
   * Left and right: in Blender the player looks along -Y at the spawn (OBJ: +Z), and Blender's +X is the
     player's LEFT. `python d2mod.py campaign --check` prints the side of every exit and door.
   * `python d2mod.py chain` shows where New Game starts and where every exit leads (installed levels).
+  * Key doors / camera / gravity zones do nothing: `python d2mod.py runtime status` (installed? exe 1.0.4?).
+    With the console on (RUNTIME.txt) every runtime action prints a line, e.g. "[keydoor] item 73 held -> door".
+  * Something is marked experimental: EXPERIMENTAL.txt lists what was not tested in game yet.
+  * An event does nothing: terminal on, walk in; the line "[event] ..." says why (condition not met,
+    already happened, unknown action). `events` shows what the runtime loaded for this level.
+  * Is my kit the real one? `python d2mod.py verify` (README "CHECKING YOUR DOWNLOAD").

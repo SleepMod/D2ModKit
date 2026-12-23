@@ -1,0 +1,15 @@
+# Your own work and data - never commit these (game data, your levels, your settings)
+levels/
+packs/
+output_files/
+backup/
+mods/
+_installed/
+_events/
+_movie_stamps.json
+kit.cfg
+__pycache__/
+*.pyc
+# never: a signing key
+*.key
+private/

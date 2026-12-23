@@ -213,7 +213,7 @@ def render(args, name):
                 text_png=os.path.join(tmp, "text.png"))
     jp = os.path.join(tmp, "args.json"); json.dump(args, open(jp, "w"))
     sp = os.path.join(tmp, "render.py"); open(sp, "w").write(BLENDER_SCRIPT)
-    r = subprocess.run([exe, "-b", "--factory-startup", "--python", sp, "--", jp], capture_output=True, text=True)
+    r = subprocess.run([exe, "-b", "--factory-startup", "--disable-autoexec", "--python", sp, "--", jp], capture_output=True, text=True)
     if "D2MOVIE_DONE" not in r.stdout:
         print(r.stdout[-3000:], r.stderr[-2000:]); sys.exit("Blender render failed (output above)")
     webm = args["webm"] if os.path.exists(args["webm"]) else next(

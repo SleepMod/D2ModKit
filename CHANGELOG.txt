@@ -1,5 +1,41 @@
 D2 MOD KIT - CHANGELOG
 
+1.0 (2026-12-23) - events, signed releases
+  Events:   [events] in level.cfg (GUIDE 5d): conditions (flag, has key, picked item, chance), once, onload,
+            leave, and chains of actions with waits: message, flag, give/take, sound, enemy, music, hud,
+            fog/light fade (env), camera, gravity, flip, teleport, load a level, start another event ...
+            Zones @ev_<name>. Walk-in message boxes ("message \"text\"" makes its own text).
+  Doors:    noflag:N key doors (open until a flag is set: doors that lock behind you).
+  Runtime:  1.0 - events engine, message box, HUD on/off (the player's own setting always comes back,
+            even after the game was closed while hidden), environment fade, terminal commands events /
+            event / message / hud / env. Devhook and runtime are now one source.
+  Safety:   every official kit is signed (Ed25519): `python d2mod.py verify`, SHA256SUMS.txt/.sig, the
+            release zip has its own .sig (checkable with OpenSSL), `runtime install` only installs the
+            signed DLL. Packs: `install` refuses programs/scripts and unknown file types, too-big zips;
+            `pack` leaves them out. Blender always starts with auto-run scripts off.
+  Window:   Runtime + Verify buttons. Verify.bat: double-click to check the kit. Double-clicking d2mod.py now stays open and says what to do.
+  Docs:     D2ModKit_Guide.html: all the docs in one offline page with tabs and search (`python d2mod.py guide`).
+            SAFETY.txt (installing the kit, the runtime DLL and packs safely; how to check a download).
+  Fixed:    "lock N" in [keydoors] was read as the arrival point; check wanted a pad for enemies that
+            only an event spawns.
+  New ones that were not tested in game yet: EXPERIMENTAL.txt section A.
+
+0.10 beta (2026-12-23) - the runtime
+  Runtime:  NEW optional D2ModKit Runtime (runtime\avrt.dll, source runtime\d2runtime.cpp, RUNTIME.txt):
+            changes the running game in memory only, Steam 1.0.4 only (any other exe: does nothing).
+            python d2mod.py runtime install [--console] | uninstall | status | console on|off;
+            uninstall --all removes it too.
+  Terminal: with the console on, a window with commands for level makers: load any level, hot reload
+            (also: build <name> --reload), pos / tp / bookmarks, items and story flags, camera and
+            gravity to try values, the game's debug menu; hotkeys F5-F9.
+  Levels:   (need the runtime) [keydoors] key / keycard / flag doors (keep or consume the key, own
+            messages), [randomdoors], [flags] story flags, [camera] fov / roll / height / sway / shake /
+            turn zones, [warps], [gravity] zones incl. walking on the ceiling, [level] gravity.
+            Key items as pickups in [items]: keycard inn_key skeleton_key boat_key chaplain_key shovel
+            bones fumigator red_book battery.
+  Checks:   check / build warn when a level uses runtime features; campaign follows key and random doors.
+  Docs:     RUNTIME.txt, EXPERIMENTAL.txt (everything not tested in game yet), GUIDE 5c, MARKERS.
+
 0.9 beta (2026-12-20) - first public release
   Levels:   geometry + textures from Blender (OBJ/.blend), collision, spawn, exit portal, save points, notes,
             locked doors with messages, pickups and weapons, postcards, ladders, elevators, props

@@ -1,0 +1,84 @@
+D2 MOD KIT - EXPERIMENTAL (1.0)
+====================================================================================================
+Everything in this file is IN the kit but has NOT been tested in the real game yet, or only partly.
+It may work perfectly, or not at all. Nothing here can damage your game: levels are loose files and
+the runtime only lives in memory (`python d2mod.py uninstall --all` = game folder as it was).
+
+For testers: tick a box when you have tried it and tell us the result, also "it worked". Please add:
+  the kit version (python d2mod.py version), the command you ran + its output, for the runtime
+  D2Runtime\runtime.log (console on: the terminal lines), for a crash the newest
+  bugsplat_dementium2.log*.txt from %LOCALAPPDATA%\Temp.
+
+0.10 beta was tested by the beta tester: "works good" (2026-12-23). Section B lists what that covered as
+far as we know; tick what you really tried. Sections A and C are NEW in 1.0 and not tested at all.
+
+====================================================================================================
+A. NEW IN 1.0 - NOT TESTED IN GAME YET
+====================================================================================================
+Events (GUIDE 5d) - the engine is new; it only uses actions that already work, plus a few new ones.
+  Author's own test 2026-12-23 (test level T9_200, TESTING_1.0.txt), [x] = worked in game:
+  [x] an event zone with several actions and a wait; once (the scare runs once)
+  [x] leave: actions run when you walk out of the zone (dark, hide, music plates)
+  [x] conditions: has keycard / not / flag (lever) / picked postcard / chance 50 (coin)
+  [x] event <other>: one event starting others (lever -> leveron / leveroff)
+  [x] message "text" on walk-in (lever, coin, check, again)
+  [x] message inside a longer chain (scare): fixed in round 2 (shown after the other actions of that moment)
+  [x] hud off / hud on, and the HUD comes back after quitting while hidden (settings restore)
+  [x] env fog/light fade (red fog closes in and goes back) - round 2
+  [x] shake, sound, enemy, take keycard, tp + turn, load self (reload), flag set from an event
+  [x] music level [s] / music stop (the level's own music only) - round 2
+  [x] hide <node> / show <node> on a [props] doll
+  [x] onload message + give pills when the level starts - round 2
+  [ ] trigger off <name>                                                         (guess, untested)
+  [x] terminal: events / event <name> / message <n> / hud off / hud on (env default: see env above)
+Doors
+  [x] [keydoors] back = noflag:3 ... : open until flag 3 is set, then locked (author's test)
+Safety (kit side, tested outside the game: see section D)
+  [ ] python d2mod.py verify on a fresh download says OK; change one letter in GUIDE.txt -> NOT OK
+  [ ] runtime install refuses a swapped avrt.dll
+  [ ] the release zip's signature checks with OpenSSL (README "CHECKING YOUR DOWNLOAD")
+  [ ] the window's new Runtime/Verify buttons
+Devhook / runtime are now one source file (dev build = same code + research tools): nothing should
+have changed for players.
+
+====================================================================================================
+B. 0.10 BETA FEATURES (tester: "works good"; tick what was really tried)
+====================================================================================================
+The runtime DLL itself
+  [ ] runtime install, D2Runtime\runtime.log says "runtime active"
+  [ ] console OFF (default): no window, kit levels with key doors still work
+  [ ] console ON: window opens, `help` works, hotkeys F5-F9 only with the console on
+  [ ] bookmarks: mark / go / marks, also across game restarts
+  [ ] runtime uninstall / uninstall --all remove it, game starts normally
+  [ ] a non-Steam / other version exe: the runtime stays off
+Kit commands
+  [ ] build <name> --reload while the game runs in that level
+  [ ] check / build warn "uses runtime features" without the runtime
+  [ ] campaign follows [keydoors] / [randomdoors]
+Runtime features in kit levels (each worked in the author's test level)
+  [ ] [keydoors] keep / consume (+ save + continue) / lock N / flag:N
+  [ ] a [flags] zone in one level opening a flag:N door in ANOTHER level         (never tested)
+  [ ] two levels each with a consume door (each gets its own automatic flag)     (never tested)
+  [ ] [randomdoors], [camera] fov/roll/height/sway/shake/turn, [warps] keep/drop
+  [ ] [warps] turn other than 180: does it turn the way you expect?             (never tested)
+  [ ] [gravity] zones, [level] gravity, flip (ceiling walking, Space jump)
+  [ ] flip + a CONTROLLER: the ceiling jump has no controller button yet       (known gap)
+  [ ] a pack with runtime features, installed by ANOTHER player with the runtime
+
+====================================================================================================
+C. OLDER, STILL UNTESTED
+====================================================================================================
+  [ ] [props] (shown-only game models: doll, sigil, LEVEL:node)                  (never tested)
+  [ ] section letters other than T (C E F G J K O Q R S U X Y)                   (never tested)
+  [ ] enemy type numbers 9 and 10 (one of them is the two-handed knife spider)  (unknown)
+
+====================================================================================================
+D. TESTED OUTSIDE THE GAME (by the author, before this release)
+====================================================================================================
+  setup / new / check / build / pack / install / uninstall --all in a fake game folder (back to only
+  rom.zar + exe), events compiled + installed + removed, D2Events never in ~INDEX, runtime install /
+  status / console / refusing a foreign avrt.dll, the signing code against the RFC 8032 test vectors and
+  OpenSSL (both directions), verify / tampered files, pack zips with scripts refused.
+
+Known NOT to work (not experimental, just impossible right now): keypads / puzzles, real cutscenes,
+@lock (the game's own keycard door), own sound effects.

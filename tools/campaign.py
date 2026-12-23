@@ -29,7 +29,16 @@ def forbidden(path):
     if "output_files" in parts:
         return "extracted game data (output_files): never shipped"
     return None
+
+# What a pack may contain: level sources, pictures, sounds, videos, texts. `install` refuses everything else;
+# `pack` leaves anything else out (with a note). Programs/scripts are refused by forbidden() above.
+PACK_EXT = (".cfg", ".obj", ".mtl", ".blend", ".txt", ".md", ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".gif", ".webp",
+            ".wav", ".flac", ".ogg", ".mp3", ".mp4", ".avi", ".mov", ".mkv", ".webm", ".wmv", ".m4v", ".mo")
+def pack_type_ok(path):
+    return os.path.basename(path).lower().endswith(PACK_EXT)
 NAME7 = ("door_", "hell_", "chap_")
+# level.cfg sections that only work with the D2ModKit Runtime (avrt.dll, RUNTIME.txt)
+RUNTIME_SECTIONS = ("keydoors", "randomdoors", "flags", "camera", "warps", "gravity", "events")
 
 def original_sections():
     """sections that exist in the game itself (the dump of the player's rom.zar)"""
@@ -78,6 +87,10 @@ class Level:
         if os.path.exists(self.obj):
             self.marks, self.faces, self.mtllibs = parse_obj_markers(self.obj)
 
+    def cfg_get(self, key):
+        L = self.c["level"] if self.c.has_section("level") else {}
+        return (L.get(key, "") or "").split(";")[0].strip()
+
     def sec(self, name):
         return {k.strip().lower(): v.strip() for k, v in self.c[name].items()} if self.c.has_section(name) else {}
 
@@ -103,6 +116,31 @@ class Level:
                 tgt = w[0].lower()
                 tgt = self.section if tgt == "self" else tgt
                 out.append((kind, name, tgt, w[1].lower() if len(w) > 1 else ("" if kind == "hell" else "start"), pre + name))
+        # runtime doors (need the D2ModKit Runtime): [keydoors] <key> <section> [entry] ..., [randomdoors] a | b | ...
+        for name, spec in self.sec("keydoors").items():
+            w = spec.split()
+            if len(w) < 2:
+                out.append(("keydoor", name, "", "", "kdoor_" + name)); continue
+            tgt = self.section if w[1].lower() == "self" else w[1].lower()
+            ent = w[2].lower() if len(w) > 2 and not w[2].isdigit() and w[2].lower() not in ("consume", "lock") else "start"
+            out.append(("keydoor", name, tgt, ent, "kdoor_" + name))
+        for name, spec in self.sec("randomdoors").items():
+            for o in spec.split("|"):
+                w = o.split()
+                if w:
+                    tgt = self.section if w[0].lower() == "self" else w[0].lower()
+                    out.append(("randomdoor", name, tgt, w[1].lower() if len(w) > 1 else "start", "rdoor_" + name))
+        # [events] ... | load <section> [entry] | ...
+        for name, spec in self.sec("events").items():
+            body = spec.split(":", 1)[1] if ":" in spec and not spec.split(":", 1)[0].strip().lower().startswith(
+                ("message", "log", "load")) else spec
+            for part in body.split("|"):
+                w = part.split()
+                if part.strip().lower().startswith("leave:"):
+                    w = w[1:]
+                if len(w) >= 2 and w[0].lower() == "load":
+                    tgt = self.section if w[1].lower() == "self" else w[1].lower()
+                    out.append(("event", name, tgt, (w[2] if len(w) > 2 else "start").lower(), "ev_" + name))
         return out
 
     def side(self, key):
@@ -203,7 +241,11 @@ def check(levels, only=None, quiet=False):
             kind = spec.split(",")[0].strip().lower()
             if kind not in bl.ENEMIES and not kind.isdigit():
                 E(lv, f"[enemies] {name}: unknown monster {kind!r}")
-            if f"enemy_{name}" not in lv.marks:
+            by_event = any(re.search(rf"(?:^|[|:])\s*enemy\s+{re.escape(name)}\b", v, re.I) for v in lv.sec("events").values())
+            if by_event and f"enemy_{name}" not in lv.marks:
+                if f"enemy_{name}_at" not in lv.marks:
+                    E(lv, f"[enemies] {name}: spawned by [events]: needs a marker @enemy_{name}_at (where it appears)")
+            elif f"enemy_{name}" not in lv.marks:
                 E(lv, f"[enemies] {name}: no @enemy_{name} marker (the pad)")
         for k in lv.marks:
             if k.startswith("enemy_") and not k.endswith("_at") and k[6:] not in lv.sec("enemies"):
@@ -225,6 +267,28 @@ def check(levels, only=None, quiet=False):
             for k in lv.marks:
                 if k.startswith(pre) and k[len(pre):] not in lv.sec(sect) and not k.endswith("_from"):
                     W(lv, f"@{k} has no [{sect}] {k[len(pre):]} = ... entry")
+        rt = [f"[{x}]" for x in RUNTIME_SECTIONS if lv.sec(x)] + (["[level] gravity"] if lv.cfg_get("gravity") else [])
+        if rt:
+            W(lv, "uses runtime features (" + ", ".join(rt) + "): they work only with the D2ModKit Runtime"
+                  " (python d2mod.py runtime install; players of your pack need it too)")
+        for sect, pre in (("keydoors", "kdoor_"), ("randomdoors", "rdoor_")):
+            for name in lv.sec(sect):
+                if len(name) > 6:
+                    E(lv, f"[{sect}] {name}: name longer than 6 characters")
+                if pre + name not in lv.marks:
+                    E(lv, f"[{sect}] {name}: no @{pre}{name} marker in the OBJ")
+        for k in lv.marks:
+            if k.startswith("ev_") and not k.endswith("_from") and k[3:] not in lv.sec("events"):
+                W(lv, f"@{k} has no [events] {k[3:]} = ... entry")
+        for name in lv.sec("events"):
+            if len(name) > 9 and "ev_" + name in lv.marks:
+                E(lv, f"[events] {name}: name longer than 9 characters (the zone marker @ev_{name} is too long)")
+        for sect, pre in (("flags", "flag_"), ("camera", "cam_"), ("warps", "warp_"), ("gravity", "grav_")):
+            for name in lv.sec(sect):
+                if pre + name not in lv.marks:
+                    E(lv, f"[{sect}] {name}: no @{pre}{name} marker in the OBJ")
+                if sect == "warps" and pre + name + "_to" not in lv.marks:
+                    E(lv, f"[warps] {name}: no @warp_{name}_to target marker in the OBJ")
         if "exit_from" in lv.marks and "exit" not in lv.marks:
             E(lv, "@exit_from without @exit: the level has no exit (did @exit get deleted in Blender?)")
         # where every way out leads
@@ -330,8 +394,11 @@ def pack_campaign(start=None, packs_dir=None, skip=("preview", "__pycache__")):
         for m in errs:
             print(m)
         sys.exit("fix the errors before packing")
-    bad = [(os.path.join(r, f), forbidden(os.path.join(r, f))) for name in order
-           for r, ds, fs in os.walk(os.path.join(bl.BL, name)) for f in fs if forbidden(os.path.join(r, f))]
+    bad = []
+    for name in order:
+        for r, ds, fs in os.walk(os.path.join(bl.BL, name)):
+            ds[:] = [d for d in ds if d not in skip]
+            bad += [(os.path.join(r, f), forbidden(os.path.join(r, f))) for f in fs if forbidden(os.path.join(r, f))]
     if bad:
         for p, why in bad:
             print(f"ERROR   {os.path.relpath(p, bl.BL)}: {why}")
@@ -339,7 +406,7 @@ def pack_campaign(start=None, packs_dir=None, skip=("preview", "__pycache__")):
     game_tex = {f.lower() for f in os.listdir(os.path.join(bl.DUMP, "tex"))} if os.path.isdir(os.path.join(bl.DUMP, "tex")) else set()
     os.makedirs(packs_dir, exist_ok=True)
     out = os.path.join(packs_dir, f"{st.folder}_campaign.d2mod.zip")
-    n, left = 0, []
+    n, left, other = 0, [], []
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("campaign.txt", "".join(f + "\n" for f in order))
         for name in order:
@@ -351,10 +418,15 @@ def pack_campaign(start=None, packs_dir=None, skip=("preview", "__pycache__")):
                         continue
                     if f.lower() in game_tex:
                         left.append(f); continue
+                    if not pack_type_ok(f):
+                        other.append(f); continue
                     p = os.path.join(root, f)
                     z.write(p, os.path.join(name, os.path.relpath(p, src))); n += 1
     print(f"\n{out}: {len(order)} levels, {n} files")
     if left:
         print("left out (copies of game textures, every player has them):", ", ".join(sorted(set(left))))
+    if other:
+        print("left out (not a level file type: packs carry only level sources, pictures, sounds, videos, texts):",
+              ", ".join(sorted(set(other))))
     print("Players install it with:  python d2mod.py install " + os.path.basename(out))
     return out

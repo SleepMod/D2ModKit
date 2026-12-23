@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>D2 Mod Kit 1.0 - Guide</title>
+<style>
+  :root { --bg:#121212; --panel:#1b1b1b; --text:#ddd; --dim:#999; --acc:#b5302a; --acc2:#e0574f; --line:#2c2c2c; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f4f2; --panel:#fff; --text:#1d1d1d; --dim:#666; --line:#ddd; --acc2:#9c231e; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, Segoe UI, sans-serif; }
+  header { display:flex; align-items:center; gap:14px; padding:12px 20px; border-bottom:2px solid var(--acc); flex-wrap:wrap; }
+  header h1 { font-size:19px; margin:0; letter-spacing:.5px; }
+  header .ver { color:var(--dim); }
+  header .fp { color:var(--dim); font:12px Consolas, monospace; }
+  header input { margin-left:auto; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel);
+                 color:var(--text); min-width:220px; }
+  .coffee { color:#fff; background:var(--acc); padding:5px 12px; border-radius:6px; text-decoration:none; font-size:13px; }
+  .tabs { display:flex; gap:2px; padding:0 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; background:var(--panel); }
+  .tab { border:0; background:none; color:var(--dim); padding:10px 14px; font:inherit; cursor:pointer; border-bottom:3px solid transparent; }
+  .tab:hover { color:var(--text); }
+  .tab.on { color:var(--text); border-bottom-color:var(--acc); }
+  main { max-width:1100px; margin:0 auto; padding:10px 20px 60px; }
+  .pane { display:none; } .pane.on { display:block; }
+  .desc { color:var(--dim); margin:14px 0 6px; } .src { font-size:12px; }
+  .toc { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; margin:6px 0 10px; padding:8px 0; border-bottom:1px solid var(--line); }
+  .toc a, pre a { color:var(--acc2); text-decoration:none; } .toc a:hover, pre a:hover { text-decoration:underline; }
+  h2 { font-size:16px; margin:26px 0 6px; padding-bottom:4px; border-bottom:1px solid var(--line); color:var(--acc2); }
+  pre { white-space:pre-wrap; word-wrap:break-word; font:13px/1.45 Consolas, Menlo, monospace; background:var(--panel);
+        border:1px solid var(--line); border-radius:6px; padding:12px 14px; margin:6px 0; }
+  mark { background:#e0b84a; color:#000; }
+  .hits { color:var(--dim); font-size:13px; margin-top:10px; }
+</style></head>
+<body>
+<header><h1>D2 MOD KIT</h1><span class="ver">1.0 - custom levels for Dementium II (PC)</span><span class="fp" title="Official signing key fingerprint">key AE6A8A9941739A3E</span>
+<input id="q" type="search" placeholder="Search all tabs..."><a class="coffee" href="https://ko-fi.com/sleepmod" target="_blank" rel="noopener noreferrer">Buy me a coffee</a></header>
+<div class="tabs"><button class="tab" data-tab="tab0" title="What the kit is, first steps, checking your download">Start</button>
+<button class="tab" data-tab="tab1" title="Making levels: Blender rules, level.cfg, rooms, events">Guide</button>
+<button class="tab" data-tab="tab2" title="Every @marker object and what it does">Markers</button>
+<button class="tab" data-tab="tab3" title="The optional runtime DLL and its terminal commands">Runtime &amp; terminal</button>
+<button class="tab" data-tab="tab4" title="Installing the kit, the DLL and packs safely; checking signatures">Safety &amp; signatures</button>
+<button class="tab" data-tab="tab5" title="What was not confirmed in the game yet">Not tested yet</button>
+<button class="tab" data-tab="tab6" title="What changed in each version">Changes</button>
+<button class="tab" data-tab="tab7" title="MIT license">License</button></div>
+<main><section class="pane" id="tab0"><p class="desc">What the kit is, first steps, checking your download <span class="src">(README.txt)</span></p>
+<pre>D2 MOD KIT 1.0 - custom levels for Dementium II (PC)
+
+ALL THE DOCUMENTATION IN ONE PAGE: open D2ModKit_Guide.html (double-click; works offline, tabs + search).
+The .txt files next to it hold the same text.
+
+Most features in GUIDE.txt were tested in game. What was not (yet) is listed in EXPERIMENTAL.txt:
+testers, that file is for you. Your game is never changed permanently: `python d2mod.py uninstall --all` puts the game folder
+back exactly as it was.
+Found a bug? Report it where you downloaded the kit; please add the command you ran and its output.
+Like the kit? Buy me a coffee: <a href="https://ko-fi.com/sleepmod" target="_blank" rel="noopener noreferrer">https://ko-fi.com/sleepmod</a></pre>
+<h2 id="tab0-no-game-files-not-in-this-kit-not-in-any-pack-it-makes">NO GAME FILES. NOT IN THIS KIT, NOT IN ANY PACK IT MAKES.</h2>
+<pre>  * This kit contains NO game data: no rom.zar (or any other .zar), no game exe or game DLLs, no textures,
+    models, sounds, music or levels from the game. You need your own copy of Dementium II.
+  * The kit only READS your own rom.zar, on your own PC (`setup` extracts it into output_files\ for the
+    builder). It never changes rom.zar or the game exe, and it has no tool to make or repack a .zar.
+  * Level packs (.d2mod.zip) carry the level&#x27;s source files: level.cfg, Blender/OBJ files, texts, own
+    pictures and music. Game textures are never packed (copies are left out automatically): levels
+    use them by name from each player&#x27;s own copy. Every player builds the game files themselves.
+  * Enforced, not just promised: `pack` refuses to pack, and `install` refuses to install, anything
+    containing a .zar, .exe, .dll, built level files (.SCN/.COL/~INDEX) or extracted game data.
+  * Please don&#x27;t share output_files\, the game&#x27;s files or anything extracted from them.
+
+CHECKING YOUR DOWNLOAD (official copies only: <a href="https://www.nexusmods.com/profile/BMO37" target="_blank" rel="noopener noreferrer">https://www.nexusmods.com/profile/BMO37</a> (Nexus Mods))
+  Every official kit is SIGNED with the author&#x27;s key (Ed25519). Fingerprint: AE6A8A9941739A3E
+  * Inside the kit:   double-click Verify.bat  (or: python d2mod.py verify)
+                      -&gt; &quot;OK: this kit is exactly the official release.&quot;
+  * The zip itself, without trusting anything in it (OpenSSL comes with Git for Windows), next to the
+    zip&#x27;s .sig and the public key d2modkit_public.pem from the official page:
+      openssl pkeyutl -verify -pubin -inkey d2modkit_public.pem -rawin -in &lt;the zip&gt; -sigfile &lt;the zip&gt;.sig
+    -&gt; &quot;Signature Verified Successfully&quot;. Anything else: don&#x27;t use that copy.
+  * Packs (.d2mod.zip) carry no code: `install` refuses programs/scripts and anything that is not a level
+    file. Blender is always started with auto-run scripts OFF by the kit.
+  * Everything about installing the kit, the runtime DLL and packs safely: SAFETY.txt
+
+1. Install Python 3 (python.org, tick &quot;Add to PATH&quot;), then in PowerShell:  pip install numpy
+2. Open PowerShell in this folder (Shift + right-click &gt; &quot;Open PowerShell window here&quot;) and run:
+       python d2mod.py setup
+3. Play a level someone made:   python d2mod.py install their_level.d2mod.zip
+   Make your own:               python d2mod.py new my_level --section t6_000
+                                python d2mod.py build my_level
+
+Optional: the D2ModKit Runtime (RUNTIME.txt) adds key doors, story flags, camera effects, warps and
+gravity to kit levels, and a terminal with commands for level makers:   python d2mod.py runtime install
+It changes the running game in memory only (nothing on disk); its source is in runtime\.
+
+Prefer buttons? Double-click d2mod_gui.pyw: a window for every command (setup, build, campaign, packs ...).
+Everything else: GUIDE.txt.   All commands: python d2mod.py
+`python d2mod.py uninstall --all` puts your game folder back exactly as it was.
+What changed between versions: CHANGELOG.txt.   Not tested yet: EXPERIMENTAL.txt.
+
+LICENSE AND HOW THIS KIT WAS MADE
+  The kit is free and open under the MIT license (LICENSE.txt): use it, change it, share it, even in
+  your own projects, as long as you keep the license file with it. Dementium II itself is not covered.
+  AI was used: much of the kit&#x27;s code and documentation was written with the help of an AI assistant
+  (Claude). The reverse engineering was checked in the real game, and every feature was tested in
+  game except the ones marked as untested. Contributions (pull requests, patches) are welcome; each
+  one is reviewed and tested by a human before it is merged.</pre></section>
+<section class="pane" id="tab1"><p class="desc">Making levels: Blender rules, level.cfg, rooms, events <span class="src">(GUIDE.txt)</span></p>
+<nav class="toc"><a href="#tab1-0-setup-once">0. SETUP (once)</a> <a href="#tab1-0b-the-window-no-typing">0b. THE WINDOW (no typing)</a> <a href="#tab1-1-playing-someone-s-level">1. Playing Someone&#x27;S Level</a> <a href="#tab1-2-making-a-level-quick-start">2. Making A Level - Quick Start</a> <a href="#tab1-3-blender-rules">3. Blender Rules</a> <a href="#tab1-4-object-names">4. Object Names</a> <a href="#tab1-5-level-cfg">5. level.cfg</a> <a href="#tab1-5b-several-rooms-doors-back-and-forth-a-hell-twin-chapt">5b. SEVERAL ROOMS (doors back and forth, a hell twin, chapter cards)</a> <a href="#tab1-5c-runtime-features-key-doors-story-flags-camera-warps-">5c. RUNTIME FEATURES (key doors, story flags, camera, warps, gravity)</a> <a href="#tab1-5d-events-runtime-when-this-happens-do-that-then-that">5d. EVENTS (runtime): &quot;when this happens, do that, then that&quot;</a> <a href="#tab1-6-texts">6. Texts</a> <a href="#tab1-7-sharing-what-to-ship">7. Sharing - What To Ship</a> <a href="#tab1-8-not-possible-yet">8. Not Possible (Yet)</a> <a href="#tab1-9-troubleshooting">9. Troubleshooting</a></nav>
+<pre>D2 MOD KIT - GUIDE (1.0)
+Custom levels for Dementium II (PC). Everything is typed in PowerShell inside the kit folder.
+Needs: Python 3 with numpy (pip install numpy), your own copy of the game. Blender is optional (to model).
+No game files: the kit and its packs never contain a .zar, the game exe or game data (see 7).
+
+Tip for level makers: copy your whole Dementium II folder somewhere else (e.g. Desktop) and point setup at the copy. 
+Your Steam install stays untouched, and Steam updates or file checks can&#x27;t interfere. 
+Players who only install packs can use the Steam folder directly.</pre>
+<h2 id="tab1-0-setup-once">0. SETUP (once)</h2>
+<pre>    python d2mod.py setup
+  Paste your game folder (the one with &quot;Dementium II.exe&quot; and rom.zar). The kit extracts YOUR rom.zar
+  into output_files\ (textures, models and level data it builds from) and remembers the folder.
+  The game is never modified: levels are loose files placed next to it, which the game loads instead
+  of its own. `python d2mod.py uninstall --all` puts the folder back exactly as it was.</pre>
+<h2 id="tab1-0b-the-window-no-typing">0b. THE WINDOW (no typing)</h2>
+<pre>  Double-click d2mod_gui.pyw (or: python d2mod_gui.pyw). Every button runs the same d2mod.py command
+  shown in the log on the right: setup, build, check, open in Blender, pack, install, uninstall, the
+  campaign buttons (5b), game parts, texture catalogue, music list. Errors are red, warnings orange.</pre>
+<h2 id="tab1-1-playing-someone-s-level">1. PLAYING SOMEONE&#x27;S LEVEL</h2>
+<pre>    python d2mod.py install their_level.d2mod.zip      -&gt; built on your PC and installed
+  A campaign pack (several rooms, made with `pack --campaign`) installs the same way: every room is
+  unpacked and built in order.
+  Start the game, New Game: you start in the new level (if its author set start_here).
+    python d2mod.py list                  what is installed
+    python d2mod.py uninstall &lt;name&gt;      remove one;   uninstall --all   remove all</pre>
+<h2 id="tab1-2-making-a-level-quick-start">2. MAKING A LEVEL - QUICK START</h2>
+<pre>    python d2mod.py new my_level --section t6_000
+    python d2mod.py build my_level
+  Restart the game, New Game: you are in the demo scene. It has one of everything: note, save mirror,
+  pickups, postcard, locked door, a tower with ladder and elevator, an exit portal.
+  Now open levels\my_level\my_level.blend in Blender, change it, export the OBJ (see 3) over
+  my_level.obj, build again, restart the game. Repeat.
+  Faster with the runtime (5c): `python d2mod.py build my_level --reload` while the game runs = the
+  changed level is reloaded in game, no restart (new levels, textures and texts still need a restart).
+  Section names: a letter, a digit, _, three digits (t6_000, t7_120, ...). Pick one nobody else uses.
+    Free letters (no game level starts with them): C E F G J K O Q R S T U X Y
+    Used by the game, don&#x27;t take them: A B D H I L M N P V W Z. A name that already exists REPLACES
+    that game level (e.g. v0_000), so only use one of those if you really want to change that level.
+    Only T has been tested in game so far. The other free letters should work the same way.
+  When it is finished:
+    python d2mod.py pack my_level         -&gt; packs\my_level.d2mod.zip  (only YOUR files: share this)</pre>
+<h2 id="tab1-3-blender-rules">3. BLENDER RULES</h2>
+<pre>  * Export: File &gt; Export &gt; Wavefront (.obj), Forward Axis -Z, Up Axis Y, UV Coordinates + Materials on,
+    Apply Modifiers on. Import uses the same two axes.
+  * EVERY mesh in the scene is exported: delete Blender&#x27;s default cube.
+  * 1 Blender unit = 1 game unit (player eyes 1.7 high; a door is about 3.7 high).
+  * The player starts at the ORIGIN looking toward Blender -Y. Floor at height 0 there.
+  * Collision is ONE-SIDED: Overlays &gt; Face Orientation, blue must face where the player walks.
+  * Keep the level under ~1,500 faces (the DS budget is ~2,048 per frame incl. enemies and weapons).
+  * Textures: Material &gt; Base Color &gt; Image Texture &gt; a PNG from output_files\tex (the game&#x27;s textures,
+    see `python d2mod.py textures` -&gt; levels\textures.html), or your own PNG (file name max 8 characters
+    a-z 0-9 _; it is installed for you). UVs: U &gt; Cube Projection, or no UVs (auto projection).
+    Material name flags: _2s = visible from both sides, _a16 = see-through (0..31).
+    Textures with transparent pixels (grates, bars, plants) are see-through in the game.
+  * Reuse game scenery: `python d2mod.py parts V0_000` -&gt; levels\parts\ (Blender objects of a game level).
+    Copy models from there into your level; models are fine in a pack (see 7), textures never.</pre>
+<h2 id="tab1-4-object-names">4. OBJECT NAMES</h2>
+<pre>  anything          visible + solid (faces pointing up = floor, others = walls)
+  grass_nocol       visible, walk-through (&#x27;nocol&#x27; as its own word)
+  col_box           invisible but solid (first word &#x27;col&#x27;)
+  ref_anything      ignored (scale references)
+
+  MARKERS - a small object; only its position counts, it is not drawn (every detail: MARKERS.txt).
+  Put it on the floor where the PLAYER STANDS to use the thing. &lt;marker&gt;_from (optional) = the side
+  it is used from (default: from the start point), e.g. @ladder_1b_from behind the top of a ladder.
+  @spawn            where the player starts (default: the origin)
+  @exit             exit portal -&gt; exit_to in level.cfg
+  @noexit @sigil @glow   the portal model&#x27;s parts: 40 units below the floor = hidden portal
+  @pk_shank         where the shank lies (default: at the start point)
+  @save             save point (put a mirror model behind it)
+  @note_902         readable spot; text from note_902.txt (numbers 902-999, each number only once across
+                    ALL levels you make)
+  @locked           locked door, &quot;It&#x27;s locked.&quot;     @locked_902: message from locked_902.txt
+  @ladder_1a/@ladder_1b   ladder bottom/top: using one takes you to the other (more: ladder_2a/2b ...)
+  @lift_1a/@lift_1b       elevator, same idea
+  @&lt;item name&gt;      a pickup from [items]
+  @&lt;prop name&gt;      a shown-only model from [props] (doll, sigil ...), no pickup
+  @sound_&lt;name&gt;     walking in plays a sound from [sounds]
+  @enemy_&lt;name&gt;     walking in spawns an enemy from [enemies]; @enemy_&lt;name&gt;_at = where it appears
+  @door_&lt;name&gt;      an extra door (prompt) -&gt; [doors] in level.cfg; put your own door model behind it
+  @hell_&lt;name&gt;      walk-in HellTransition zone (no prompt) -&gt; [hell]; the marker&#x27;s floor size = the zone
+  @chap_&lt;name&gt;      walk-in movie + level change -&gt; [chapters]; floor size = the zone
+  RUNTIME (5c/5d):  @kdoor_&lt;name&gt; key/flag door, @rdoor_&lt;name&gt; random door, walk-in zones @flag_&lt;name&gt;
+                    @cam_&lt;name&gt; @warp_&lt;name&gt; (+ @warp_&lt;name&gt;_to) @grav_&lt;name&gt;, @ev_&lt;name&gt; event zone</pre>
+<h2 id="tab1-5-level-cfg">5. level.cfg</h2>
+<pre>  [level]
+  section      = t6_000         the level&#x27;s name in the game
+  obj          = my_level.obj   your export
+  exit_to      = p0_000         where @exit leads (p0_000 = the start of the real game; or another level)
+  link_from    =                another level whose exit should lead here
+  start_here   = true           New Game starts in this level
+  silent       = true           no hell-machine hum
+  music        = none           none | a track number/name (`python d2mod.py music list`) | mytrack.wav
+  battle_music = 29             29 = the game&#x27;s random fight music, none = silence
+  music_normalize = true        raise a quiet WAV to the game&#x27;s loudness
+
+  [environment]  fog / light colours, 0-31 per channel (fog, ambient, fog_near, fog_far, ...)
+  [ini]          Sky, Snow, SnowParticles, DrawDistance, SkyColor0-3, LandColor
+
+  [items]        &lt;name&gt; = &lt;kind&gt;        + marker @&lt;name&gt;
+    weapons  revolver shotgun rifle flamethrower nailgun buzzsaw sledgehammer relic flashlight shank
+             dynamite (gives 255 sticks; prefer dynamite_ammo)          -&gt; &quot;take&quot; prompt
+    items    pills healthpack antidote adrenaline revolver_ammo rifle_ammo nails shells aerosol
+             dynamite_ammo                                             -&gt; picked up by walking over
+    postcard readable, kept in the inventory; text from &lt;name&gt;.txt
+    optional &quot;, 90&quot; after the kind turns the model 90 degrees. Every pickup is collected once per game.
+  [props]        &lt;name&gt; = doll | sigil | LEVEL:node [, yaw]   + marker @&lt;name&gt;: a game model that is only
+                 shown (decoration, bait). e.g. bait_doll = doll   bait_sigil = sigil
+
+  [doors]        &lt;name&gt; = &lt;section&gt; [entry]   + marker @door_&lt;name&gt;. self = this level (back to its start).
+  [hell]         &lt;name&gt; = &lt;section&gt; [entry]   + marker @hell_&lt;name&gt;: walking in flips to that section
+  [chapters]     &lt;name&gt; = &lt;movie&gt; &lt;section&gt; [entry]  + marker @chap_&lt;name&gt;: walking in plays the movie, then loads
+                 the level. &lt;movie&gt; = one of [movies] or a game movie (edocks, gtease, monster, end ...).
+  [movies]       &lt;name&gt; = card TITLE | subtitle [| seconds]    a chapter card like the game&#x27;s (font, ornaments, jingle)
+                 &lt;name&gt; = myvideo.mp4 [, seconds]               your own video or picture (in the level folder)
+                 Rendered with Blender when you build, on every PC from its own game files: packs stay small
+                 and contain no game assets. Names: letters, digits, _ (e.g. chap6).
+                 entry = a trigger name in that level (default start).
+
+  [sounds]       &lt;name&gt; = LEVEL:record  copies a sound of a game level (e.g. alarm = P0_003:pacode).
+                 marker @sound_&lt;name&gt; plays it when walked into; without a marker a looping sound
+                 (e.g. ambience = B0_000:ambientloop) plays all the time. Some story voice lines stay silent.
+
+  [enemies]      &lt;name&gt; = &lt;monster&gt;[, count][, start][, respawn]
+                 + marker @enemy_&lt;name&gt; (pad) and @enemy_&lt;name&gt;_at (where it appears, facing the pad).
+                 `start` = already there when the level loads (only @enemy_&lt;name&gt; needed).
+                 `respawn` = keeps coming back after being killed (arena style); default: dead stays dead.
+    monsters  worm chestmaw security_guard screamer crying_flyer buzzsaw_flyer floor_bugs lost_soul
+              green_shooter fire_only (only fire kills it) screamer2 chained_globe armored_guard
+              armored_guard2 spiky_fatman wendigo   bosses: boss_first boss_mine boss_final
+              (or a type number 0-22; 9 and 10 are unnamed, one is the two-handed knife spider)</pre>
+<h2 id="tab1-5b-several-rooms-doors-back-and-forth-a-hell-twin-chapt">5b. SEVERAL ROOMS (doors back and forth, a hell twin, chapter cards)</h2>
+<pre>  Every room is its own level: its own folder, level.cfg and section name (t6_000, t6_001, t6_002 ...).
+    python d2mod.py new hall    --section t6_000
+    python d2mod.py new cellar  --section t6_001
+  Doors point at each other. Every @door_&lt;name&gt; marker is also an ARRIVAL point called door_&lt;name&gt;,
+  so a return door puts the player back in front of the door they came through:
+    hall\level.cfg     [doors]  down = t6_001 door_up      + marker @door_down in front of the hall&#x27;s door
+    cellar\level.cfg   [doors]  up   = t6_000 door_down    + marker @door_up   in front of the cellar&#x27;s door
+  Names after door_ / hell_ / chap_: at most 7 characters.
+  Hell twin: build the same room twice (t6_001 normal, t7_001 hell textures/fog/sky). In the normal one
+    [hell]  flip = t7_001      + a flat marker @hell_flip across the corridor = the zone; no entry = the
+    player keeps the position. In the twin put the way back somewhere else (e.g. flip = t6_001 start).
+  Chapter card between two parts:
+    [movies]    chap6 = card CHAPTER SIX | Taken again
+    [chapters]  next  = chap6 t6_002 start          + a flat marker @chap_next (walk-in zone)
+  First room: start_here = true (New Game starts there). Enemies stay dead and pickups stay taken when
+  the player comes back to a room.
+  CAMPAIGN: the start level and every room reachable from it through exits, [doors], [hell], [chapters]:
+    python d2mod.py campaign --check     the map: every room, where each way out leads, and on which side
+                                         the player sees it (LEFT / RIGHT / STRAIGHT AHEAD from the spawn)
+    python d2mod.py campaign             check, then build + install every room in order
+    python d2mod.py campaign hall        the same, starting from levels\hall instead of start_here
+    python d2mod.py pack --campaign      packs\&lt;start&gt;_campaign.d2mod.zip: all rooms in one file to share
+  Errors (a way out into a section no level has, a section or note number used twice, a missing
+  marker ...) stop the build: fix them first (or add --force).</pre>
+<h2 id="tab1-5c-runtime-features-key-doors-story-flags-camera-warps-">5c. RUNTIME FEATURES (key doors, story flags, camera, warps, gravity)</h2>
+<pre>  These need the D2ModKit Runtime, a small add-on that changes the running game in memory only
+  (RUNTIME.txt). Without it the spots do nothing. Players of your level need it too:
+    python d2mod.py runtime install          (once; `runtime uninstall` removes it)
+  `check` and `build` warn when a level uses these and the runtime is missing.
+  Story flags: numbers 0..49 are yours, 50..99 are used automatically by consume doors. They are saved
+  with the game. Several levels can share a flag (a lever in one room opens a door in another).
+
+  [keydoors]     &lt;name&gt; = &lt;key&gt; &lt;section|self&gt; [entry] [lock N] [consume [unlock N]]  + marker @kdoor_&lt;name&gt;
+    &lt;key&gt;  keycard inn_key skeleton_key boat_key chaplain_key shovel bones fumigator red_book battery
+           (put one in [items] as a pickup, e.g.  card = keycard), an item number, or flag:&lt;n&gt;
+    keep (default)  the door opens while the key is in the inventory (a master key)
+    consume         examining the door uses the key up, shows the unlock text (kdoor_&lt;name&gt;_unlock.txt,
+                    default the game&#x27;s &quot;The keycard unlocked the gate.&quot;) and the door stays open for good
+    lock N          the locked message = kdoor_&lt;name&gt;.txt, number N (902-999); without it &quot;It&#x27;s locked.&quot;
+    flag:&lt;n&gt;        open while story flag n is set (set it with [flags] or an event)
+    noflag:&lt;n&gt;      open UNTIL flag n is set: the way back that locks behind you (&quot;flag set n&quot; in an event)
+    e.g.   gate = keycard t3_001 start lock 950 consume       crypt = skeleton_key self
+           fdoor = flag:1 t3_002                             back = noflag:5 t3_000 door_in
+  [randomdoors]  &lt;name&gt; = &lt;section&gt; [entry] | &lt;section&gt; [entry] | ...   + marker @rdoor_&lt;name&gt;
+                 a new random target every time the player walks up to it (self = this level).
+  [flags]        &lt;name&gt; = set N | clear N   + zone @flag_&lt;name&gt;: walking in sets / clears flag N.
+  [camera]       &lt;name&gt; = ...   + zone @cam_&lt;name&gt;. Add &quot;while&quot; = back to normal when the player leaves.
+                 fov &lt;degrees&gt; [seconds] [while]      field of view (game: 54 walking, 62 running)
+                 roll &lt;degrees&gt; [seconds] [while]     tilted view
+                 height &lt;metres&gt; [seconds] [while]    eye height (negative = lower, crawling)
+                 fov|roll|height default [seconds]    back to normal
+                 sway &lt;roll&gt; [height] [period] [while]   drunk camera (e.g. sway 6 0.1 3 while)
+                 shake &lt;1..255&gt; [decay]               the game&#x27;s own screen shake (e.g. shake 60 1)
+                 turn &lt;degrees&gt;                       spins the player around
+  [warps]        &lt;name&gt; = keep|drop [turn &lt;degrees&gt;]   + zone @warp_&lt;name&gt; + target marker @warp_&lt;name&gt;_to
+                 keep = the player&#x27;s offset to the zone is kept (build two identical spots: seamless),
+                 drop = lands on the target. Put the target outside every warp zone.
+  [gravity]      &lt;name&gt; = &lt;scale&gt; [while] [high &lt;m&gt;]   + zone @grav_&lt;name&gt; (12 m high by default)
+                 1 normal, 0.3 moon, 2 heavy, 0 floating, negative = updraft (lifts you up)
+                 &lt;name&gt; = flip [seconds] [eye &lt;m&gt;] [while] [high &lt;m&gt;]   walk on the CEILING: the view turns
+                 upside down, controls are mirrored back, the weapon is hidden, Space jumps off the ceiling.
+                 Make the zone exactly as high as the room (high = ceiling height) and give the room a ceiling.
+  [level] gravity = &lt;scale&gt;   gravity for the whole level. Every other level is back to normal.</pre>
+<h2 id="tab1-5d-events-runtime-when-this-happens-do-that-then-that">5d. EVENTS (runtime): &quot;when this happens, do that, then that&quot;</h2>
+<pre>  One line per event in level.cfg. Walking into the zone @ev_&lt;name&gt; runs it (the marker&#x27;s floor size is the
+  zone, like @hell_); &quot;onload&quot; runs it when the level loads; without a zone it runs only when another event
+  calls it (event &lt;name&gt;). Name: letters, digits, _ (at most 9 for a zone marker).
+    [events]
+    &lt;name&gt; = [once] [onload] [if &lt;condition&gt; [and &lt;condition&gt; ...]] : &lt;action&gt; | &lt;action&gt; | ... | leave: &lt;action&gt; | ...
+  once      only the first time, ever (remembered in the save)
+  leave:    the actions after it run when the player walks out of the zone again
+  Conditions:  flag N   not flag N   has &lt;key&gt;   not has &lt;key&gt;   picked &lt;item&gt;   chance &lt;percent&gt;
+    has = in the inventory (keys: keycard inn_key skeleton_key ...); picked = picked up once (also your [items])
+  Actions (run one after the other; &quot;wait&quot; pauses only this event):
+    wait &lt;seconds&gt;                          message &quot;Some text&quot;   or   message N (text from message_N.txt)
+    flag set N | flag clear N | flag toggle N                     give &lt;item&gt; | take &lt;item&gt;
+    sound &lt;name&gt; | stopsound &lt;name&gt;         (a [sounds] entry; it needs no marker)
+    enemy &lt;name&gt;                            (an [enemies] entry; only @enemy_&lt;name&gt;_at needed: where it appears)
+    music level [fade s] | music stop       (the level&#x27;s own [level] music: start / stop it; other tracks: no)
+    hud off | hud on                        (hide the HUD for a scene)
+    fov | roll | height &lt;value&gt; [seconds]   (or default)           sway R H P | sway off   shake S D   turn D
+    gravity &lt;scale&gt; | gravity default       flip [seconds] | unflip [seconds]
+    tp &lt;marker&gt;  (or tp spawn)              load &lt;section|self&gt; [entry]                   event &lt;other name&gt;
+    env &lt;seconds&gt; fog=r,g,b fog_far=8 ...   (fog/light fade, fields as [environment])   env &lt;seconds&gt; default
+    hide &lt;node&gt; | show &lt;node&gt;               trigger on|off &lt;name&gt;   game &lt;Action&gt; &lt;arg&gt;   (advanced)
+    log &lt;text&gt;                              (a line in the runtime terminal / runtime.log, for testing)
+  Examples:
+    scare = once if has keycard : wait 1.5 | message &quot;Something moved behind you.&quot; | shake 80 1 | sound scream | enemy ghost
+    dark  = : env 2 fog=0,0,0 fog_far=6 | hud off | leave: env 2 default | hud on
+    intro = onload once : wait 2 | message &quot;Where am I?&quot;
+    trap  = once : flag set 5 | sound slam            (+ [keydoors] back = noflag:5 t3_000 door_in: the door locks)
+    lever = : flag toggle 2 | message &quot;Something clicked far away.&quot;
+    end   = once if flag 2 and picked red_book : wait 1 | load t4_000 start
+  Test in game with the terminal on: `events` lists them, `event &lt;name&gt;` runs one, each action prints a line.
+  Messages: use no &quot;;&quot; or &quot;#&quot; after a space inside a level.cfg line (those start a comment). A message is
+  shown after the other actions of the same moment; put &quot;wait 1&quot; before the next actions if they should
+  wait until the player has read it.</pre>
+<h2 id="tab1-6-texts">6. TEXTS</h2>
+<pre>  note_9xx.txt, locked_9xx.txt, &lt;postcard&gt;.txt in the level folder. Plain text; *stars* around a word
+  highlight it. Shown in every game language.</pre>
+<h2 id="tab1-7-sharing-what-to-ship">7. SHARING - WHAT TO SHIP</h2>
+<pre>  Ship only packs\&lt;name&gt;.d2mod.zip (made by `pack`): your level folder - level.cfg, OBJ/MTL/.blend,
+  your texts, your own PNGs and music. NEVER ship rom.zar, the game exe, output_files\ or built game
+  files (.SCN/.COL/~INDEX): every player builds them from their own copy with `install`.
+  NO .ZAR, EVER: the kit only reads your own rom.zar and has no tool to make one. `pack` refuses to pack
+  and `install` refuses to install anything with a .zar, .exe, .dll, .SCN/.COL/~INDEX or output_files\
+  in it - if a &quot;pack&quot; contains any of those, it is not a real d2mod pack: don&#x27;t use it.
+  Packs never contain code: `pack` leaves out anything that is not a level file (scripts, programs ...)
+  and `install` refuses such a pack. Only level.cfg, OBJ/MTL/.blend, texts, pictures, sounds and videos.
+  Game MODELS copied from `parts` into your level are fine. Game textures, pictures, sounds and music
+  copied out of output_files are not: copies of game textures are left out of the pack automatically,
+  your level uses them by name from each player&#x27;s own copy.</pre>
+<h2 id="tab1-8-not-possible-yet">8. NOT POSSIBLE (YET)</h2>
+<pre>  Keypads and puzzles (that code exists only inside the original levels; key doors and scripted events:
+  see 5c / 5d), real cutscenes (only chapter cards and the game&#x27;s own movies, see [movies]/[chapters]),
+  new enemy behaviour, your own sound files ([sounds] can only reuse the game&#x27;s sounds).</pre>
+<h2 id="tab1-9-troubleshooting">9. TROUBLESHOOTING</h2>
+<pre>  * Game crashes on load: read the newest bugsplat_dementium2.log*.txt in %LOCALAPPDATA%\Temp (the last
+    LoadSection line shows the level), then `python d2mod.py uninstall &lt;name&gt;`.
+  * Nothing happens at a marker: stand on the marker and look at the thing; use &lt;marker&gt;_from to choose
+    the side.
+  * The exit (or a door) does nothing: check the build output. &quot;note: no @exit marker -&gt; the level has
+    no way out&quot; means @exit is missing - @exit_from alone is NOT an exit (it only picks the side).
+    Easy to lose when renaming or deleting markers in Blender. Your own door model never opens anything:
+    the marker in front of it does.
+  * You fall through the floor: the floor&#x27;s faces point down (blue side must be up).
+  * A model (door, sign, single plane) is invisible in game: the game draws only the FRONT of a face.
+    In Blender turn on Face Orientation (Overlays): blue must face the player. Red -&gt; Mesh &gt; Normals &gt; Flip.
+    Also keep it ~0.1 in front of a wall, or it flickers into the wall.
+  * `python d2mod.py check` (or the Check button) finds most mistakes before you build: missing markers,
+    names too long, unknown monsters/items, note numbers used twice, exits into levels that don&#x27;t exist.
+  * Left and right: in Blender the player looks along -Y at the spawn (OBJ: +Z), and Blender&#x27;s +X is the
+    player&#x27;s LEFT. `python d2mod.py campaign --check` prints the side of every exit and door.
+  * `python d2mod.py chain` shows where New Game starts and where every exit leads (installed levels).
+  * Key doors / camera / gravity zones do nothing: `python d2mod.py runtime status` (installed? exe 1.0.4?).
+    With the console on (RUNTIME.txt) every runtime action prints a line, e.g. &quot;[keydoor] item 73 held -&gt; door&quot;.
+  * Something is marked experimental: EXPERIMENTAL.txt lists what was not tested in game yet.
+  * An event does nothing: terminal on, walk in; the line &quot;[event] ...&quot; says why (condition not met,
+    already happened, unknown action). `events` shows what the runtime loaded for this level.
+  * Is my kit the real one? `python d2mod.py verify` (README &quot;CHECKING YOUR DOWNLOAD&quot;).</pre></section>
+<section class="pane" id="tab2"><p class="desc">Every @marker object and what it does <span class="src">(MARKERS.txt)</span></p>
+<nav class="toc"><a href="#tab2-the-level-itself">The Level Itself</a> <a href="#tab2-things-to-use-prompt">THINGS TO USE (prompt)</a> <a href="#tab2-going-up-and-down-prompt">GOING UP AND DOWN (prompt)</a> <a href="#tab2-walk-in-no-prompt-happens-when-you-step-in">WALK-IN (no prompt, happens when you step in)</a> <a href="#tab2-pickups">Pickups</a> <a href="#tab2-runtime-markers-need-the-d2modkit-runtime-python-d2mod-">RUNTIME MARKERS (need the D2ModKit Runtime: python d2mod.py runtime install; RUNTIME.txt)</a> <a href="#tab2-arriving-from-another-level-entry-names">ARRIVING FROM ANOTHER LEVEL (entry names)</a> <a href="#tab2-tests-advanced-not-for-normal-levels">TESTS / ADVANCED (not for normal levels)</a></nav>
+<pre>D2 MOD KIT - MARKER REFERENCE
+A marker is a small object in Blender whose NAME starts with @. It is never drawn and never solid;
+only its position counts (the middle of the object, at its lowest point). A small flat square on the
+floor is the usual shape. Blender&#x27;s &quot;.001&quot; endings are ignored, upper/lower case does not matter.
+
+  Where to put it:  on the FLOOR where the PLAYER STANDS to use the thing - not inside the wall or
+                    the model. The game reacts when the player walks into the box around the marker.
+  &lt;marker&gt;_from:    optional second marker = the side the thing is used from. The prompt only shows
+                    while the player looks at the marker coming from that side. Without it: from the
+                    level&#x27;s start point. Works for: @exit @save @note_N @locked @ladder/@lift @door_.
+  Names:            letters a-z, digits, _ ; the full name after @ at most 12 characters
+                    (so @door_&lt;name&gt; and @hell_&lt;name&gt;: &lt;name&gt; at most 7 characters).
+  Stacking:         markers may overlap. Two on the same spot both work, e.g. @enemy_ghost on top of a
+                    postcard: picking it up and spawning the enemy both happen (tested in game).</pre>
+<h2 id="tab2-the-level-itself">THE LEVEL ITSELF</h2>
+<pre>@spawn                Where the player starts (default: the Blender origin). The player always
+                      looks toward Blender -Y. Other levels arrive here with entry &quot;start&quot;.
+@exit                 The exit portal (spinning glow + interaction, &quot;take&quot; prompt). Leads to
+                      [level] exit_to. Box 3 x 3, the prompt shows from the start side / @exit_from.
+@exit_from            Side the exit is used from. Alone it does nothing: @exit must exist too.
+@pk_shank             Where the shank (first weapon) lies. Default: at the start point.
+                      Hide it: put @pk_shank 40 units below the floor.
+@noexit @sigil @glow  The three parts of the exit portal model. They sit on @exit by default.
+                      Put all three 40 units below the floor to hide the portal, e.g. when your own
+                      door model is the exit, or in a level that has no @exit.</pre>
+<h2 id="tab2-things-to-use-prompt">THINGS TO USE (prompt)</h2>
+<pre>@save                 Save point (&quot;SAVE PROGRESS?&quot;). Put a mirror model (or anything) behind it.
+@note_N               Readable spot: text from note_N.txt in the level folder (created if missing).
+                      N = 3 digits, 902-999, each number only once across ALL your levels.
+                      In the text, *word* = highlighted. Put a paper/sign model there.
+@locked               Door that never opens: &quot;It&#x27;s locked.&quot;
+@locked_N             Same with your own message from locked_N.txt (N = 902-999, as notes).
+@door_&lt;name&gt;          Door to another level or to a spot in this one: [doors] &lt;name&gt; = &lt;section&gt; [entry]
+                      e.g.  [doors]  a = t8_001 door_back   /  loop = self start
+                      Put your own door model behind it. Other levels can arrive HERE with entry
+                      &quot;door_&lt;name&gt;&quot; (a return door puts you back in front of the door you used).</pre>
+<h2 id="tab2-going-up-and-down-prompt">GOING UP AND DOWN (prompt)</h2>
+<pre>@ladder_1a @ladder_1b Ladder bottom / top. Using one end takes you to the other. Both must exist.
+                      More ladders: @ladder_2a/2b ... Put @ladder_1b_from behind the top end.
+@lift_1a @lift_1b     Elevator, same idea.</pre>
+<h2 id="tab2-walk-in-no-prompt-happens-when-you-step-in">WALK-IN (no prompt, happens when you step in)</h2>
+<pre>@hell_&lt;name&gt;          HellTransition: walking in flips to [hell] &lt;name&gt; = &lt;section&gt; [entry].
+                      THE MARKER&#x27;S FLOOR SIZE IS THE ZONE: make it as wide as the corridor.
+                      Without entry the player keeps the position (build the twin level with the
+                      same layout); with entry (e.g. t8_002 start) the player goes to that spot.
+                      Don&#x27;t put a zone in the twin where the player lands, or it flips back at once.
+@chap_&lt;name&gt;          Walk-in: plays a movie, then loads a level: [chapters] &lt;name&gt; = &lt;movie&gt; &lt;section&gt; [entry].
+                      &lt;movie&gt; = from [movies] (e.g. a chapter card: chap6 = card CHAPTER SIX | Taken again)
+                      or a game movie. Same zone rule as @hell_ (the marker&#x27;s floor size is the zone).
+@sound_&lt;name&gt;         Plays the sound [sounds] &lt;name&gt; = LEVEL:record once when walked into (3 x 3 box).
+                      A sound without a marker loops all the time (ambience).
+@enemy_&lt;name&gt;         Pad: walking in spawns the enemy [enemies] &lt;name&gt; = &lt;monster&gt;[, count] (3 x 3 box).
+@enemy_&lt;name&gt;_at      Where it appears (facing the pad). Default: 6 units beyond the pad.
+                      With `start` ([enemies] maw = chestmaw, 1, start) there is no pad: the enemy
+                      stands at @enemy_&lt;name&gt; from the moment the level loads.
+                      Killed enemies stay dead; add `, respawn` for arena-style endless waves.</pre>
+<h2 id="tab2-pickups">PICKUPS</h2>
+<pre>@&lt;name&gt;               A pickup from [items] &lt;name&gt; = &lt;kind&gt; (the marker name = the item&#x27;s name).
+                      weapons: revolver shotgun rifle flamethrower nailgun buzzsaw sledgehammer relic
+                               flashlight shank dynamite                 -&gt; &quot;take&quot; prompt
+                      items:   pills healthpack antidote adrenaline revolver_ammo rifle_ammo nails
+                               shells aerosol dynamite_ammo              -&gt; walk over it
+                      postcard: readable, kept in the inventory, text from &lt;name&gt;.txt
+                      Every pickup is collected once per game (it stays gone when you come back).
+@&lt;name&gt;               A shown-only model from [props] &lt;name&gt; = doll | sigil | LEVEL:node [, yaw]
+                      (no pickup, no prompt; decoration or bait). The model sits on the marker&#x27;s lowest
+                      point: float the marker to lift it (e.g. a sigil 1.6 above the floor).</pre>
+<h2 id="tab2-runtime-markers-need-the-d2modkit-runtime-python-d2mod-">RUNTIME MARKERS (need the D2ModKit Runtime: python d2mod.py runtime install; RUNTIME.txt)</h2>
+<pre>Without the runtime these spots simply do nothing (no crash). Settings: GUIDE.txt 5c.
+Names: the part after kdoor_ / rdoor_ at most 6 characters, after ev_ at most 9; after flag_ cam_ warp_ grav_
+keep the whole name at 12 characters or less.
+@kdoor_&lt;name&gt;         Door that needs a key or a story flag: [keydoors] &lt;name&gt; = &lt;key&gt; &lt;section&gt; [entry] ...
+                      Put it in front of your door model like @door_ (prompt, 3 x 3 box, @kdoor_&lt;name&gt;_from
+                      for the side). Text files: kdoor_&lt;name&gt;.txt (locked message, with &quot;lock N&quot;),
+                      kdoor_&lt;name&gt;_unlock.txt (message when a &quot;consume&quot; key is used up).
+@rdoor_&lt;name&gt;         Door that leads somewhere random each time: [randomdoors] &lt;name&gt; = a | b | ...
+WALK-IN ZONES - the marker&#x27;s floor size is the zone (like @hell_), 4 m high unless said otherwise:
+@flag_&lt;name&gt;          Sets / clears a story flag: [flags] &lt;name&gt; = set N | clear N
+@cam_&lt;name&gt;           Changes the camera: [camera] &lt;name&gt; = fov|roll|height|sway|shake|turn ...
+@warp_&lt;name&gt;          Moves the player to @warp_&lt;name&gt;_to (same level): [warps] &lt;name&gt; = keep|drop [turn N]
+@warp_&lt;name&gt;_to       The warp target. Put it OUTSIDE every warp zone, or the player bounces back.
+@grav_&lt;name&gt;          Gravity inside the zone (12 m high, &quot;high &lt;m&gt;&quot; to change): [gravity] &lt;name&gt; = &lt;scale&gt;
+                      or  flip ... (walk on the ceiling).
+@ev_&lt;name&gt;            Runs the event [events] &lt;name&gt; = ... when walked into (and its &quot;leave:&quot; part when the
+                      player walks out). Name after ev_ at most 9 characters. GUIDE.txt 5d.
+@enemy_&lt;name&gt;_at      For an enemy that only an event spawns (enemy &lt;name&gt;): where it appears; no pad needed.</pre>
+<h2 id="tab2-arriving-from-another-level-entry-names">ARRIVING FROM ANOTHER LEVEL (entry names)</h2>
+<pre>A transition &quot;&lt;section&gt; &lt;entry&gt;&quot; puts the player at the marker with that name in that level:
+  start             the start point (@spawn / origin)
+  door_&lt;name&gt;       in front of that level&#x27;s @door_&lt;name&gt;
+  ladder_1a, lift_1b ...   at that ladder / elevator end
+Used by [doors], [hell], exit_to (always &quot;start&quot;).</pre>
+<h2 id="tab2-tests-advanced-not-for-normal-levels">TESTS / ADVANCED (not for normal levels)</h2>
+<pre>@gen_&lt;record&gt;         Walking in spawns an enemy record already in the level by its name.
+@lock                 Keycard door (EnableLock) - does NOT work in custom levels (the game&#x27;s key doors
+                      are hard-coded per original level). Use @kdoor_ (runtime) or @locked instead.
+@h20_pk01..03         The template&#x27;s three pill nodes; hidden automatically, ignore them.
+
+Not markers but related:  *_nocol = walk-through, col_* = invisible wall, ref_* = ignored.</pre></section>
+<section class="pane" id="tab3"><p class="desc">The optional runtime DLL and its terminal commands <span class="src">(RUNTIME.txt)</span></p>
+<nav class="toc"><a href="#tab3-install-remove">Install / Remove</a> <a href="#tab3-the-terminal-console-on">THE TERMINAL (console on)</a> <a href="#tab3-if-something-goes-wrong">If Something Goes Wrong</a></nav>
+<pre>D2 MOD KIT - RUNTIME (1.0)
+The D2ModKit Runtime is an optional add-on for Dementium II PC 1.0.4 (Steam). It adds what the game
+itself cannot do in custom levels (key doors, story flags, camera effects, warps, gravity, walking on
+the ceiling, scripted events: GUIDE.txt 5c / 5d) and, for level makers, a terminal window with commands.
+
+How it works: runtime\avrt.dll is copied next to &quot;Dementium II.exe&quot;. The game loads it at start (it
+passes every real avrt call on to Windows&#x27; own avrt.dll) and it changes the RUNNING game in memory.
+Nothing on disk is changed: not the exe, not rom.zar. Delete avrt.dll (or `runtime uninstall`) and
+the game is exactly the plain game again. Any other exe version than Steam 1.0.4: the runtime notices
+it and does nothing at all. The source code is in runtime\d2runtime.cpp (MIT, LICENSE.txt);
+runtime\SHA256.txt has the checksum of the DLL that came with this kit.
+SIGNED: `runtime install` only installs the DLL that is in the kit&#x27;s signed file list (SHA256SUMS.txt +
+SHA256SUMS.sig, checked with the official public key). A changed or swapped avrt.dll is refused.
+`python d2mod.py verify` checks the whole kit the same way.
+OFFICIAL COPIES ONLY: get the kit (and with it the runtime) only from the official download pages.
+A DLL from anywhere else can contain anything.</pre>
+<h2 id="tab3-install-remove">INSTALL / REMOVE</h2>
+<pre>    python d2mod.py runtime install              install into your game folder (console off)
+    python d2mod.py runtime install --console    the same with the terminal window on
+    python d2mod.py runtime console on|off       turn the terminal on / off (restart the game)
+    python d2mod.py runtime status               installed? version? is your exe supported?
+    python d2mod.py runtime uninstall            remove avrt.dll and D2Runtime\ again
+    python d2mod.py uninstall --all              removes the runtime too (game folder as it was)
+  Close the game before install / uninstall. Players who only play levels: install it, console off.
+  Files in the game folder: avrt.dll, D2Runtime\ (runtime.ini, runtime.log, bookmarks.txt, commands.txt).
+  If the game folder already has an avrt.dll that is not the runtime, the kit leaves it alone.</pre>
+<h2 id="tab3-the-terminal-console-on">THE TERMINAL (console on)</h2>
+<pre>  A console window opens next to the game. Type a command + Enter. It also shows the game&#x27;s own log
+  and a line for every runtime action (e.g. &quot;[keydoor] item 73 held -&gt; door&quot;), which helps a lot when
+  something in your level does not work.
+  DON&#x27;T CLOSE THE WINDOW: closing it ends the game (its close button is removed). Quit the game normally.
+
+  LEVELS
+    load &lt;section&gt; [entry]   go to any level, e.g.  load t6_001  /  load t6_000 door_back
+                             (entry default &quot;start&quot;)
+    reload [entry]           HOT RELOAD: re-reads the current level&#x27;s .SCN/.COL from the game folder and
+                             puts you back where you stood. Rebuild the level while the game runs, then
+                             F5 (or: python d2mod.py build &lt;name&gt; --reload). Only for files the game knew
+                             at startup: a brand-new level, new textures or texts still need a restart.
+  POSITION
+    pos                      level + position (game X Y Z, yaw, Blender coordinates); copies &quot;x y z&quot;
+    tp &lt;x&gt; &lt;y&gt; &lt;z&gt;           teleport (game coordinates, as `pos` prints them)
+    up [metres]              move up (default 2), e.g. out of a wall
+    mark &lt;name&gt; / go &lt;name&gt; / marks    bookmarks (level + position), kept in D2Runtime\bookmarks.txt;
+                             `go` also loads the bookmark&#x27;s level
+    show                     the game&#x27;s on-screen level name + XYZ readout on / off
+  ITEMS AND FLAGS
+    has &lt;id&gt;                 picked up? still in the inventory?   (keycard = 73, see GUIDE 5c)
+    give &lt;id&gt; / take &lt;id&gt;    give an item (the game&#x27;s own give) / take it away again
+    keys                     item numbers in the inventory (41..99: postcards, keys)
+    flag                     list the story flags that are set
+    flag &lt;n&gt; [0|1]           show / clear / set story flag n (0..99)
+  EVENTS ([events] in level.cfg, GUIDE 5d)
+    events                   the events the runtime loaded for this level (and which &quot;once&quot; ones already ran)
+    event &lt;name&gt;             run one now (conditions and &quot;once&quot; still count)
+    message &lt;n&gt;              show the message box OPEN.&lt;n&gt;
+    hud off | hud on         hide / show the HUD (your own setting comes back on the next level, or next start)
+    env &lt;seconds&gt; default    fade the fog/light back to the level&#x27;s own
+  CAMERA AND PHYSICS (try values before you put them into [camera] / [gravity])
+    fov | roll | height [&lt;value&gt;|default [seconds]]   e.g.  fov 90 2   roll 25 1   height -0.8   fov default
+    sway &lt;roll&gt; [height] [period] | off               drunk camera, e.g.  sway 6 0.1 3
+    shake &lt;1..255&gt; [decay]                            screen shake, e.g.  shake 60 1
+    turn &lt;degrees&gt;                                    spin around
+    gravity [&lt;scale&gt;|default]                         e.g.  gravity 0.3   (just `gravity` shows it)
+    flip [seconds] [eye] / unflip                     walk on the ceiling (needs a ceiling above you!)
+  OTHER
+    menu                     the game&#x27;s own debug menu (invulnerable, ammo, weapons, items, environment)
+    log on|off               the game&#x27;s log in the terminal
+    version / help
+
+  HOTKEYS (in game, only with the console on; runtime.ini: hotkeys = 0 turns them off)
+    F5 reload   F6 pos + copy   F7 on-screen readout   F8 go to bookmark &#x27;quick&#x27;
+    Ctrl+F8 set bookmark &#x27;quick&#x27;   F9 debug menu
+
+  SCRIPTING: every line written to D2Runtime\commands.txt is run by the game (then the file is
+  emptied), console on or off. `build --reload` uses this.</pre>
+<h2 id="tab3-if-something-goes-wrong">IF SOMETHING GOES WRONG</h2>
+<pre>  * `python d2mod.py runtime status`. &quot;NOT the Steam 1.0.4 exe&quot; = the runtime stays off (a game update
+    needs a new runtime version).
+  * D2Runtime\runtime.log is written on every start: the first lines say whether the runtime is active.
+  * &quot;NOT installed: runtime\avrt.dll is not the DLL signed for this kit&quot;: the kit was changed or damaged.
+    Download it again from the official page (python d2mod.py verify shows which files differ).
+  * The game crashes and you think it is the runtime: `runtime uninstall`, try again, report it with
+    runtime.log and the newest bugsplat_dementium2.log*.txt from %LOCALAPPDATA%\Temp.</pre></section>
+<section class="pane" id="tab4"><p class="desc">Installing the kit, the DLL and packs safely; checking signatures <span class="src">(SAFETY.txt)</span></p>
+<nav class="toc"><a href="#tab4-1-get-it-from-the-official-pages-only">1. Get It From The Official Pages Only</a> <a href="#tab4-2-check-the-download-before-you-unzip">2. CHECK THE DOWNLOAD (before you unzip)</a> <a href="#tab4-3-check-the-kit-any-time-also-later">3. CHECK THE KIT (any time, also later)</a> <a href="#tab4-4-the-runtime-dll-avrt-dll">4. THE RUNTIME DLL (avrt.dll)</a> <a href="#tab4-5-level-packs-d2mod-zip-from-other-people">5. LEVEL PACKS (.d2mod.zip) FROM OTHER PEOPLE</a> <a href="#tab4-6-your-game-stays-yours">6. Your Game Stays Yours</a> <a href="#tab4-7-found-something-suspicious">7. Found Something Suspicious?</a></nav>
+<pre>D2 MOD KIT - SAFETY: HOW TO INSTALL THE KIT, THE RUNTIME AND LEVEL PACKS SAFELY (1.0)
+The kit runs Python scripts on your PC, and the optional runtime is a DLL that the game loads. Both are
+code, so it matters where they come from. This page says what is checked for you, and what you can check
+yourself in two minutes.</pre>
+<h2 id="tab4-1-get-it-from-the-official-pages-only">1. GET IT FROM THE OFFICIAL PAGES ONLY</h2>
+<pre>  Official downloads: <a href="https://www.nexusmods.com/profile/BMO37" target="_blank" rel="noopener noreferrer">https://www.nexusmods.com/profile/BMO37</a> (Nexus Mods)
+  A copy from anywhere else (re-uploads, Discord attachments, &quot;fixed&quot; or &quot;bundled&quot; versions) can contain
+  anything. If someone offers you a kit or runtime from another place, don&#x27;t use it.
+  Every official release has three files: D2ModKit_&lt;version&gt;.zip, D2ModKit_&lt;version&gt;.zip.sig and
+  d2modkit_public.pem. The official signing key has the fingerprint  AE6A8A9941739A3E
+  (it is also written on the official pages: compare them).</pre>
+<h2 id="tab4-2-check-the-download-before-you-unzip">2. CHECK THE DOWNLOAD (before you unzip)</h2>
+<pre>  This check does not trust anything inside the zip. You need OpenSSL (it comes with Git for Windows:
+  C:\Program Files\Git\usr\bin\openssl.exe). In the folder with the three files:
+      openssl pkeyutl -verify -pubin -inkey d2modkit_public.pem -rawin -in D2ModKit_1.0.zip -sigfile D2ModKit_1.0.zip.sig
+  &quot;Signature Verified Successfully&quot; = the zip is exactly what the author signed.
+  Anything else (&quot;Signature Verification Failure&quot;, an error): delete it, download again from the official page.
+  The .pem must be the one from the official page (its key must match the fingerprint above).
+  Without OpenSSL: at least compare the SHA-256 shown on the official page with
+      certutil -hashfile D2ModKit_1.0.zip SHA256</pre>
+<h2 id="tab4-3-check-the-kit-any-time-also-later">3. CHECK THE KIT (any time, also later)</h2>
+<pre>      double-click Verify.bat         (or: python d2mod.py verify, or the &quot;Verify kit (signed)&quot; button in the window)
+  It checks the signed file list (SHA256SUMS.txt + SHA256SUMS.sig) with the official public key that is
+  built into the kit, then every kit file, and it looks for code-type files anywhere in the kit folder
+  (scripts, programs, Python bytecode, also in levels\ and the other folders).
+  &quot;OK: this kit is exactly the official release.&quot; = nothing was changed or added.
+  &quot;NOT OK&quot; lists what is different:
+    CHANGED &lt;file&gt;       a kit file was edited (by you? fine. If not: get the kit again)
+    MISSING &lt;file&gt;       a kit file is gone
+    UNKNOWN CODE &lt;file&gt;  a script/program that is not part of the kit. If you didn&#x27;t put it there, delete
+                         the kit folder and get it again. A __pycache__ folder with .pyc files inside a
+                         level folder is usually left over from your own helper scripts: delete it.
+    SIGNATURE WRONG      the file list itself was changed: don&#x27;t use this copy
+  Honest limit: someone who changes the kit could also change the check. That&#x27;s why step 2 (checking the
+  zip with OpenSSL) and step 1 (official pages only) are the real protection.</pre>
+<h2 id="tab4-4-the-runtime-dll-avrt-dll">4. THE RUNTIME DLL (avrt.dll)</h2>
+<pre>  * `python d2mod.py runtime install` copies runtime\avrt.dll into your game folder ONLY if it is the exact
+    file listed in the signed file list. A changed or swapped DLL is refused.
+  * Never put an avrt.dll into your game folder by hand, from anywhere. The kit never asks you to.
+  * What it does: forwards every normal call to Windows&#x27; own avrt.dll and changes the RUNNING game in
+    memory (new level actions, the optional terminal). It writes only in the game folder: D2Runtime\
+    (settings, log, bookmarks) and reads D2Events\ (your levels&#x27; events). It changes nothing on disk,
+    sends nothing over the internet, and does nothing if your exe is not the Steam 1.0.4 one.
+  * Its source code is in runtime\d2runtime.cpp (MIT). runtime\SHA256.txt = the checksum of the DLL.
+    Developers can rebuild it (runtime\build.ps1 -Developer, Visual Studio 2022): the build is reproducible,
+    so the same compiler version gives the same SHA-256. Players never need to.
+  * Antivirus / SmartScreen: the DLL is not signed with a paid Windows certificate, so some antivirus
+    programs may warn about an unknown DLL next to a game. Check it with step 2/3 instead of turning your
+    antivirus off; if verify says OK, it is the official file.
+  * Remove it any time: `python d2mod.py runtime uninstall` (or delete avrt.dll + D2Runtime\).</pre>
+<h2 id="tab4-5-level-packs-d2mod-zip-from-other-people">5. LEVEL PACKS (.d2mod.zip) FROM OTHER PEOPLE</h2>
+<pre>  * Install them ONLY with `python d2mod.py install &lt;pack&gt;` (or the window&#x27;s &quot;Install a pack...&quot;). Never
+    unzip a pack into the game folder yourself.
+  * A real pack contains no code. `install` refuses a pack with programs, scripts, DLLs, game files
+    (.zar, .SCN/.COL, ~INDEX), unknown file types, paths that leave the kit folder, or absurd sizes.
+    If a pack is refused: don&#x27;t try to &quot;make it work&quot;, delete it.
+  * Packs are built on YOUR PC from your own copy of the game; they never carry game files.
+  * Blender: the kit always starts Blender with auto-run scripts OFF, so a .blend from a pack can&#x27;t run
+    hidden Python code. If you open someone&#x27;s .blend yourself, keep Blender&#x27;s
+    Preferences &gt; Save &amp; Load &gt; &quot;Auto Run Python Scripts&quot; switched OFF (the default).
+  * A pack that says &quot;run this .bat / .exe / .py first&quot; is not a d2mod pack. Don&#x27;t run it.</pre>
+<h2 id="tab4-6-your-game-stays-yours">6. YOUR GAME STAYS YOURS</h2>
+<pre>  * The kit never changes rom.zar or the game exe, and has no tool to make a .zar.
+  * `python d2mod.py uninstall --all` removes every level, the runtime and everything else the kit put in
+    the game folder, and puts ~INDEX / VILLAGE.INI back as they were.
+  * Python itself: install it from python.org, numpy with `pip install numpy`. The kit needs nothing else.</pre>
+<h2 id="tab4-7-found-something-suspicious">7. FOUND SOMETHING SUSPICIOUS?</h2>
+<pre>  Report it on the official page (a copy that fails the checks, a pack that asks you to run something,
+  a site offering a &quot;kit&quot; that is not one of the official pages). Include where you got it.</pre></section>
+<section class="pane" id="tab5"><p class="desc">What was not confirmed in the game yet <span class="src">(EXPERIMENTAL.txt)</span></p>
+<nav class="toc"><a href="#tab5-a-new-in-1-0-not-tested-in-game-yet">A. New In 1.0 - Not Tested In Game Yet</a> <a href="#tab5-b-0-10-beta-features-tester-works-good-tick-what-was-re">B. 0.10 BETA FEATURES (tester: &quot;works good&quot;; tick what was really tried)</a> <a href="#tab5-c-older-still-untested">C. Older, Still Untested</a> <a href="#tab5-d-tested-outside-the-game-by-the-author-before-this-rel">D. TESTED OUTSIDE THE GAME (by the author, before this release)</a></nav>
+<pre>D2 MOD KIT - EXPERIMENTAL (1.0)
+Everything in this file is IN the kit but has NOT been tested in the real game yet, or only partly.
+It may work perfectly, or not at all. Nothing here can damage your game: levels are loose files and
+the runtime only lives in memory (`python d2mod.py uninstall --all` = game folder as it was).
+
+For testers: tick a box when you have tried it and tell us the result, also &quot;it worked&quot;. Please add:
+  the kit version (python d2mod.py version), the command you ran + its output, for the runtime
+  D2Runtime\runtime.log (console on: the terminal lines), for a crash the newest
+  bugsplat_dementium2.log*.txt from %LOCALAPPDATA%\Temp.
+
+0.10 beta was tested by the beta tester: &quot;works good&quot; (2026-12-23). Section B lists what that covered as
+far as we know; tick what you really tried. Sections A and C are NEW in 1.0 and not tested at all.</pre>
+<h2 id="tab5-a-new-in-1-0-not-tested-in-game-yet">A. NEW IN 1.0 - NOT TESTED IN GAME YET</h2>
+<pre>Events (GUIDE 5d) - the engine is new; it only uses actions that already work, plus a few new ones.
+  Author&#x27;s own test 2026-12-23 (test level T9_200, TESTING_1.0.txt), [x] = worked in game:
+  [x] an event zone with several actions and a wait; once (the scare runs once)
+  [x] leave: actions run when you walk out of the zone (dark, hide, music plates)
+  [x] conditions: has keycard / not / flag (lever) / picked postcard / chance 50 (coin)
+  [x] event &lt;other&gt;: one event starting others (lever -&gt; leveron / leveroff)
+  [x] message &quot;text&quot; on walk-in (lever, coin, check, again)
+  [x] message inside a longer chain (scare): fixed in round 2 (shown after the other actions of that moment)
+  [x] hud off / hud on, and the HUD comes back after quitting while hidden (settings restore)
+  [x] env fog/light fade (red fog closes in and goes back) - round 2
+  [x] shake, sound, enemy, take keycard, tp + turn, load self (reload), flag set from an event
+  [x] music level [s] / music stop (the level&#x27;s own music only) - round 2
+  [x] hide &lt;node&gt; / show &lt;node&gt; on a [props] doll
+  [x] onload message + give pills when the level starts - round 2
+  [ ] trigger off &lt;name&gt;                                                         (guess, untested)
+  [x] terminal: events / event &lt;name&gt; / message &lt;n&gt; / hud off / hud on (env default: see env above)
+Doors
+  [x] [keydoors] back = noflag:3 ... : open until flag 3 is set, then locked (author&#x27;s test)
+Safety (kit side, tested outside the game: see section D)
+  [ ] python d2mod.py verify on a fresh download says OK; change one letter in GUIDE.txt -&gt; NOT OK
+  [ ] runtime install refuses a swapped avrt.dll
+  [ ] the release zip&#x27;s signature checks with OpenSSL (README &quot;CHECKING YOUR DOWNLOAD&quot;)
+  [ ] the window&#x27;s new Runtime/Verify buttons
+Devhook / runtime are now one source file (dev build = same code + research tools): nothing should
+have changed for players.</pre>
+<h2 id="tab5-b-0-10-beta-features-tester-works-good-tick-what-was-re">B. 0.10 BETA FEATURES (tester: &quot;works good&quot;; tick what was really tried)</h2>
+<pre>The runtime DLL itself
+  [ ] runtime install, D2Runtime\runtime.log says &quot;runtime active&quot;
+  [ ] console OFF (default): no window, kit levels with key doors still work
+  [ ] console ON: window opens, `help` works, hotkeys F5-F9 only with the console on
+  [ ] bookmarks: mark / go / marks, also across game restarts
+  [ ] runtime uninstall / uninstall --all remove it, game starts normally
+  [ ] a non-Steam / other version exe: the runtime stays off
+Kit commands
+  [ ] build &lt;name&gt; --reload while the game runs in that level
+  [ ] check / build warn &quot;uses runtime features&quot; without the runtime
+  [ ] campaign follows [keydoors] / [randomdoors]
+Runtime features in kit levels (each worked in the author&#x27;s test level)
+  [ ] [keydoors] keep / consume (+ save + continue) / lock N / flag:N
+  [ ] a [flags] zone in one level opening a flag:N door in ANOTHER level         (never tested)
+  [ ] two levels each with a consume door (each gets its own automatic flag)     (never tested)
+  [ ] [randomdoors], [camera] fov/roll/height/sway/shake/turn, [warps] keep/drop
+  [ ] [warps] turn other than 180: does it turn the way you expect?             (never tested)
+  [ ] [gravity] zones, [level] gravity, flip (ceiling walking, Space jump)
+  [ ] flip + a CONTROLLER: the ceiling jump has no controller button yet       (known gap)
+  [ ] a pack with runtime features, installed by ANOTHER player with the runtime</pre>
+<h2 id="tab5-c-older-still-untested">C. OLDER, STILL UNTESTED</h2>
+<pre>  [ ] [props] (shown-only game models: doll, sigil, LEVEL:node)                  (never tested)
+  [ ] section letters other than T (C E F G J K O Q R S U X Y)                   (never tested)
+  [ ] enemy type numbers 9 and 10 (one of them is the two-handed knife spider)  (unknown)</pre>
+<h2 id="tab5-d-tested-outside-the-game-by-the-author-before-this-rel">D. TESTED OUTSIDE THE GAME (by the author, before this release)</h2>
+<pre>  setup / new / check / build / pack / install / uninstall --all in a fake game folder (back to only
+  rom.zar + exe), events compiled + installed + removed, D2Events never in ~INDEX, runtime install /
+  status / console / refusing a foreign avrt.dll, the signing code against the RFC 8032 test vectors and
+  OpenSSL (both directions), verify / tampered files, pack zips with scripts refused.
+
+Known NOT to work (not experimental, just impossible right now): keypads / puzzles, real cutscenes,
+@lock (the game&#x27;s own keycard door), own sound effects.</pre></section>
+<section class="pane" id="tab6"><p class="desc">What changed in each version <span class="src">(CHANGELOG.txt)</span></p>
+<pre>D2 MOD KIT - CHANGELOG
+
+1.0 (2026-12-23) - events, signed releases
+  Events:   [events] in level.cfg (GUIDE 5d): conditions (flag, has key, picked item, chance), once, onload,
+            leave, and chains of actions with waits: message, flag, give/take, sound, enemy, music, hud,
+            fog/light fade (env), camera, gravity, flip, teleport, load a level, start another event ...
+            Zones @ev_&lt;name&gt;. Walk-in message boxes (&quot;message \&quot;text\&quot;&quot; makes its own text).
+  Doors:    noflag:N key doors (open until a flag is set: doors that lock behind you).
+  Runtime:  1.0 - events engine, message box, HUD on/off (the player&#x27;s own setting always comes back,
+            even after the game was closed while hidden), environment fade, terminal commands events /
+            event / message / hud / env. Devhook and runtime are now one source.
+  Safety:   every official kit is signed (Ed25519): `python d2mod.py verify`, SHA256SUMS.txt/.sig, the
+            release zip has its own .sig (checkable with OpenSSL), `runtime install` only installs the
+            signed DLL. Packs: `install` refuses programs/scripts and unknown file types, too-big zips;
+            `pack` leaves them out. Blender always starts with auto-run scripts off.
+  Window:   Runtime + Verify buttons. Verify.bat: double-click to check the kit. Double-clicking d2mod.py now stays open and says what to do.
+  Docs:     D2ModKit_Guide.html: all the docs in one offline page with tabs and search (`python d2mod.py guide`).
+            SAFETY.txt (installing the kit, the runtime DLL and packs safely; how to check a download).
+  Fixed:    &quot;lock N&quot; in [keydoors] was read as the arrival point; check wanted a pad for enemies that
+            only an event spawns.
+  New ones that were not tested in game yet: EXPERIMENTAL.txt section A.
+
+0.10 beta (2026-12-23) - the runtime
+  Runtime:  NEW optional D2ModKit Runtime (runtime\avrt.dll, source runtime\d2runtime.cpp, RUNTIME.txt):
+            changes the running game in memory only, Steam 1.0.4 only (any other exe: does nothing).
+            python d2mod.py runtime install [--console] | uninstall | status | console on|off;
+            uninstall --all removes it too.
+  Terminal: with the console on, a window with commands for level makers: load any level, hot reload
+            (also: build &lt;name&gt; --reload), pos / tp / bookmarks, items and story flags, camera and
+            gravity to try values, the game&#x27;s debug menu; hotkeys F5-F9.
+  Levels:   (need the runtime) [keydoors] key / keycard / flag doors (keep or consume the key, own
+            messages), [randomdoors], [flags] story flags, [camera] fov / roll / height / sway / shake /
+            turn zones, [warps], [gravity] zones incl. walking on the ceiling, [level] gravity.
+            Key items as pickups in [items]: keycard inn_key skeleton_key boat_key chaplain_key shovel
+            bones fumigator red_book battery.
+  Checks:   check / build warn when a level uses runtime features; campaign follows key and random doors.
+  Docs:     RUNTIME.txt, EXPERIMENTAL.txt (everything not tested in game yet), GUIDE 5c, MARKERS.
+
+0.9 beta (2026-12-20) - first public release
+  Levels:   geometry + textures from Blender (OBJ/.blend), collision, spawn, exit portal, save points, notes,
+            locked doors with messages, pickups and weapons, postcards, ladders, elevators, props
+            (shown-only game models), music (game tracks or your own WAV), game sounds, environment
+            (fog, light, sky, snow), enemies incl. bosses (dead stays dead, or respawn).
+  Rooms:    several rooms linked by doors with named arrival points, hell twins (HellTransition zones),
+            chapter cards and your own videos as game cinemas ([movies] + [chapters]).
+  Tools:    setup / new / build / check / campaign / pack / install / uninstall [--all] / list / chain /
+            parts / textures / music / movie / version, and the window d2mod_gui.pyw.
+  Sharing:  packs (.d2mod.zip) carry only your own files; pack and install refuse game files
+            (.zar, .exe, .dll, built .SCN/.COL/~INDEX, output_files); copies of game textures are left out.
+  Not possible yet: key/keycard doors, keypads and puzzles, real cutscenes, own sound effects.
+  License:  MIT (LICENSE.txt). Made with AI help; contributions are reviewed and tested by a human.</pre></section>
+<section class="pane" id="tab7"><p class="desc">MIT license <span class="src">(LICENSE.txt)</span></p>
+<pre>MIT License
+
+Copyright (c) 2026 the D2 Mod Kit authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Scope (not part of the license text above):
+  This license covers only the D2 Mod Kit&#x27;s own files (its scripts and docs).
+  It gives no rights to Dementium II or any of its files, which belong to their
+  owners. The kit ships none of them; every player uses their own copy.</pre></section><div class="hits" id="hits"></div></main>
+<script>
+(function () {
+  var tabs = document.querySelectorAll('.tab'), panes = document.querySelectorAll('.pane');
+  function show(id) {
+    tabs.forEach(function (t) { t.classList.toggle('on', t.dataset.tab === id); });
+    panes.forEach(function (p) { p.classList.toggle('on', p.id === id); });
+    try { history.replaceState(null, '', '#' + id); } catch (e) {}
+  }
+  tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.dataset.tab); window.scrollTo(0, 0); }); });
+  var start = (location.hash || '').slice(1);
+  var pane = start && document.getElementById(start);
+  if (pane && !pane.classList.contains('pane')) pane = pane.closest('.pane');
+  show(pane ? pane.id : tabs[0].dataset.tab);
+  if (start && document.getElementById(start)) document.getElementById(start).scrollIntoView();
+  // search: highlights matches in all tabs and jumps to the first tab that has one
+  var orig = new Map(); document.querySelectorAll('pre').forEach(function (p) { orig.set(p, p.innerHTML); });
+  var q = document.getElementById('q'), hits = document.getElementById('hits'), timer;
+  q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 200); });
+  function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function run() {
+    var term = q.value.trim(), first = null, n = 0;
+    orig.forEach(function (h, p) { p.innerHTML = h; });
+    if (term.length < 2) { hits.textContent = ''; return; }
+    var re = new RegExp('(' + esc(term.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')) + ')(?![^<]*>)', 'gi');
+    orig.forEach(function (h, p) {
+      var c = 0, out = h.replace(re, function (m) { c++; return '<mark>' + m + '</mark>'; });
+      if (c) { p.innerHTML = out; n += c; if (!first) first = p; }
+    });
+    hits.textContent = n ? n + ' matches' : 'no matches';
+    if (first) { show(first.closest('.pane').id); first.querySelector('mark').scrollIntoView({block: 'center'}); }
+  }
+})();
+</script>
+</body></html>

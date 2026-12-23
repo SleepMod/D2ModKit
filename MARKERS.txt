@@ -83,6 +83,28 @@ PICKUPS
                       point: float the marker to lift it (e.g. a sigil 1.6 above the floor).
 
 ----------------------------------------------------------------------------------------------------
+RUNTIME MARKERS (need the D2ModKit Runtime: python d2mod.py runtime install; RUNTIME.txt)
+----------------------------------------------------------------------------------------------------
+Without the runtime these spots simply do nothing (no crash). Settings: GUIDE.txt 5c.
+Names: the part after kdoor_ / rdoor_ at most 6 characters, after ev_ at most 9; after flag_ cam_ warp_ grav_
+keep the whole name at 12 characters or less.
+@kdoor_<name>         Door that needs a key or a story flag: [keydoors] <name> = <key> <section> [entry] ...
+                      Put it in front of your door model like @door_ (prompt, 3 x 3 box, @kdoor_<name>_from
+                      for the side). Text files: kdoor_<name>.txt (locked message, with "lock N"),
+                      kdoor_<name>_unlock.txt (message when a "consume" key is used up).
+@rdoor_<name>         Door that leads somewhere random each time: [randomdoors] <name> = a | b | ...
+WALK-IN ZONES - the marker's floor size is the zone (like @hell_), 4 m high unless said otherwise:
+@flag_<name>          Sets / clears a story flag: [flags] <name> = set N | clear N
+@cam_<name>           Changes the camera: [camera] <name> = fov|roll|height|sway|shake|turn ...
+@warp_<name>          Moves the player to @warp_<name>_to (same level): [warps] <name> = keep|drop [turn N]
+@warp_<name>_to       The warp target. Put it OUTSIDE every warp zone, or the player bounces back.
+@grav_<name>          Gravity inside the zone (12 m high, "high <m>" to change): [gravity] <name> = <scale>
+                      or  flip ... (walk on the ceiling).
+@ev_<name>            Runs the event [events] <name> = ... when walked into (and its "leave:" part when the
+                      player walks out). Name after ev_ at most 9 characters. GUIDE.txt 5d.
+@enemy_<name>_at      For an enemy that only an event spawns (enemy <name>): where it appears; no pad needed.
+
+----------------------------------------------------------------------------------------------------
 ARRIVING FROM ANOTHER LEVEL (entry names)
 ----------------------------------------------------------------------------------------------------
 A transition "<section> <entry>" puts the player at the marker with that name in that level:
@@ -96,7 +118,7 @@ TESTS / ADVANCED (not for normal levels)
 ----------------------------------------------------------------------------------------------------
 @gen_<record>         Walking in spawns an enemy record already in the level by its name.
 @lock                 Keycard door (EnableLock) - does NOT work in custom levels (the game's key doors
-                      are hard-coded per original level). Use @locked instead.
+                      are hard-coded per original level). Use @kdoor_ (runtime) or @locked instead.
 @h20_pk01..03         The template's three pill nodes; hidden automatically, ignore them.
 
 Not markers but related:  *_nocol = walk-through, col_* = invisible wall, ref_* = ignored.

@@ -1,0 +1,91 @@
+D2 MOD KIT - SAFETY: HOW TO INSTALL THE KIT, THE RUNTIME AND LEVEL PACKS SAFELY (1.0)
+====================================================================================================
+The kit runs Python scripts on your PC, and the optional runtime is a DLL that the game loads. Both are
+code, so it matters where they come from. This page says what is checked for you, and what you can check
+yourself in two minutes.
+
+----------------------------------------------------------------------------------------------------
+1. GET IT FROM THE OFFICIAL PAGES ONLY
+----------------------------------------------------------------------------------------------------
+  Official downloads: https://www.nexusmods.com/profile/BMO37 (Nexus Mods)
+  A copy from anywhere else (re-uploads, Discord attachments, "fixed" or "bundled" versions) can contain
+  anything. If someone offers you a kit or runtime from another place, don't use it.
+  Every official release has three files: D2ModKit_<version>.zip, D2ModKit_<version>.zip.sig and
+  d2modkit_public.pem. The official signing key has the fingerprint  AE6A8A9941739A3E
+  (it is also written on the official pages: compare them).
+
+----------------------------------------------------------------------------------------------------
+2. CHECK THE DOWNLOAD (before you unzip)
+----------------------------------------------------------------------------------------------------
+  This check does not trust anything inside the zip. You need OpenSSL (it comes with Git for Windows:
+  C:\Program Files\Git\usr\bin\openssl.exe). In the folder with the three files:
+      openssl pkeyutl -verify -pubin -inkey d2modkit_public.pem -rawin -in D2ModKit_1.0.zip -sigfile D2ModKit_1.0.zip.sig
+  "Signature Verified Successfully" = the zip is exactly what the author signed.
+  Anything else ("Signature Verification Failure", an error): delete it, download again from the official page.
+  The .pem must be the one from the official page (its key must match the fingerprint above).
+  Without OpenSSL: at least compare the SHA-256 shown on the official page with
+      certutil -hashfile D2ModKit_1.0.zip SHA256
+
+----------------------------------------------------------------------------------------------------
+3. CHECK THE KIT (any time, also later)
+----------------------------------------------------------------------------------------------------
+      double-click Verify.bat         (or: python d2mod.py verify, or the "Verify kit (signed)" button in the window)
+  It checks the signed file list (SHA256SUMS.txt + SHA256SUMS.sig) with the official public key that is
+  built into the kit, then every kit file, and it looks for code-type files anywhere in the kit folder
+  (scripts, programs, Python bytecode, also in levels\ and the other folders).
+  "OK: this kit is exactly the official release." = nothing was changed or added.
+  "NOT OK" lists what is different:
+    CHANGED <file>       a kit file was edited (by you? fine. If not: get the kit again)
+    MISSING <file>       a kit file is gone
+    UNKNOWN CODE <file>  a script/program that is not part of the kit. If you didn't put it there, delete
+                         the kit folder and get it again. A __pycache__ folder with .pyc files inside a
+                         level folder is usually left over from your own helper scripts: delete it.
+    SIGNATURE WRONG      the file list itself was changed: don't use this copy
+  Honest limit: someone who changes the kit could also change the check. That's why step 2 (checking the
+  zip with OpenSSL) and step 1 (official pages only) are the real protection.
+
+----------------------------------------------------------------------------------------------------
+4. THE RUNTIME DLL (avrt.dll)
+----------------------------------------------------------------------------------------------------
+  * `python d2mod.py runtime install` copies runtime\avrt.dll into your game folder ONLY if it is the exact
+    file listed in the signed file list. A changed or swapped DLL is refused.
+  * Never put an avrt.dll into your game folder by hand, from anywhere. The kit never asks you to.
+  * What it does: forwards every normal call to Windows' own avrt.dll and changes the RUNNING game in
+    memory (new level actions, the optional terminal). It writes only in the game folder: D2Runtime\
+    (settings, log, bookmarks) and reads D2Events\ (your levels' events). It changes nothing on disk,
+    sends nothing over the internet, and does nothing if your exe is not the Steam 1.0.4 one.
+  * Its source code is in runtime\d2runtime.cpp (MIT). runtime\SHA256.txt = the checksum of the DLL.
+    Developers can rebuild it (runtime\build.ps1 -Developer, Visual Studio 2022): the build is reproducible,
+    so the same compiler version gives the same SHA-256. Players never need to.
+  * Antivirus / SmartScreen: the DLL is not signed with a paid Windows certificate, so some antivirus
+    programs may warn about an unknown DLL next to a game. Check it with step 2/3 instead of turning your
+    antivirus off; if verify says OK, it is the official file.
+  * Remove it any time: `python d2mod.py runtime uninstall` (or delete avrt.dll + D2Runtime\).
+
+----------------------------------------------------------------------------------------------------
+5. LEVEL PACKS (.d2mod.zip) FROM OTHER PEOPLE
+----------------------------------------------------------------------------------------------------
+  * Install them ONLY with `python d2mod.py install <pack>` (or the window's "Install a pack..."). Never
+    unzip a pack into the game folder yourself.
+  * A real pack contains no code. `install` refuses a pack with programs, scripts, DLLs, game files
+    (.zar, .SCN/.COL, ~INDEX), unknown file types, paths that leave the kit folder, or absurd sizes.
+    If a pack is refused: don't try to "make it work", delete it.
+  * Packs are built on YOUR PC from your own copy of the game; they never carry game files.
+  * Blender: the kit always starts Blender with auto-run scripts OFF, so a .blend from a pack can't run
+    hidden Python code. If you open someone's .blend yourself, keep Blender's
+    Preferences > Save & Load > "Auto Run Python Scripts" switched OFF (the default).
+  * A pack that says "run this .bat / .exe / .py first" is not a d2mod pack. Don't run it.
+
+----------------------------------------------------------------------------------------------------
+6. YOUR GAME STAYS YOURS
+----------------------------------------------------------------------------------------------------
+  * The kit never changes rom.zar or the game exe, and has no tool to make a .zar.
+  * `python d2mod.py uninstall --all` removes every level, the runtime and everything else the kit put in
+    the game folder, and puts ~INDEX / VILLAGE.INI back as they were.
+  * Python itself: install it from python.org, numpy with `pip install numpy`. The kit needs nothing else.
+
+----------------------------------------------------------------------------------------------------
+7. FOUND SOMETHING SUSPICIOUS?
+----------------------------------------------------------------------------------------------------
+  Report it on the official page (a copy that fails the checks, a pack that asks you to run something,
+  a site offering a "kit" that is not one of the official pages). Include where you got it.

@@ -51,10 +51,17 @@ if os.path.exists(os.path.join(ROOT, "kit.cfg")):
     _k = configparser.ConfigParser(); _k.read(os.path.join(ROOT, "kit.cfg"), encoding="utf-8-sig")
     KIT = dict(_k["paths"]) if _k.has_section("paths") else {}
 GAME = KIT.get("game") or ROOT
+if KIT.get("blender"):                           # a kit.cfg from someone else must not make the kit run a program of its own
+    _b = os.path.abspath(KIT["blender"])
+    if os.path.basename(_b).lower() != "blender.exe" or _b.lower().startswith(os.path.abspath(ROOT).lower() + os.sep):
+        print(f"kit.cfg: blender = {KIT['blender']} is not a blender.exe outside the kit - ignored (run setup again)")
+        KIT["blender"] = ""
 DUMP = os.path.join(ROOT, "output_files")
 MODS = os.path.join(ROOT, "mods")
 BL = os.path.join(ROOT, "levels")
-MAN_DIR = os.path.join(ROOT, "_installed")    # per-level lists of installed files (outside mods\: not in ~INDEX)
+MAN_DIR = os.path.join(ROOT, "_installed")
+EV_DIR = os.path.join(ROOT, "_events")        # compiled [events] per section (copied to <game>\D2Events, runtime)
+EV_GAME = "D2Events"                          # folder in the game folder (not a game file: never in ~INDEX)    # per-level lists of installed files (outside mods\: not in ~INDEX)
 TEMPLATE = os.path.join(DUMP, "A0_000.SCN")
 VILLAGE_ENV = os.path.join(DUMP, "V0_000.SCN")
 
@@ -89,6 +96,17 @@ ITEMS = {
     "postcard": ("P0_000:pk_postcard1", 54),   # readable, text from <name>.txt (EXAMINE.<id>), ids 54..72
     "aerosol": ("N0_02B:pk_fume", 1300), "dynamite_ammo": ("TNT_STICK.MSH", 1500),   # 1700+: "inventory full"
 }
+# Key items (2026-12-23): the game's own ids (debug menu item table 0x1403E6AD0), so the inventory shows the
+# game's name + icon and EXAMINE.<id> text ("It's a Keycard."); a <name>.txt next to level.cfg overrides it.
+# Picking one up sets save-flag bit <id> (flags+0x40D8, kept in the save) = what [keydoors] checks.
+KEY_ITEMS = {
+    "keycard": ("P1_007:pk_kcard", 73), "inn_key": ("I0_02A:keyh_pk", 77), "skeleton_key": ("I0_01A:keys_pk", 79),
+    "shovel": ("I0_04A:pk_shovel", 80), "bones": ("P0_026:pk_bones", 83), "fumigator": ("N0_02B:pk_fume", 84),
+    "red_book": ("N0_02C:pk_book", 85), "boat_key": ("N0_03B:pk_bkey", 87), "battery": ("N0_04B:pk_battery", 88),
+    "chaplain_key": ("P0_036:pk_chkey", 89),
+}
+ITEMS.update(KEY_ITEMS)
+KEY_IDS = {i for _, i in KEY_ITEMS.values()}
 # [props]: shown-only game models (no pickup); any LEVEL:node or X.MSH works too
 PROPS = {"doll": "I1_04B:doll", "sigil": "A0_000:sigil"}
 
@@ -301,12 +319,22 @@ def build(arg):
     import levelbuild as lb, scnkit, envtool
     cfgp = cfg_path(arg); here = os.path.dirname(cfgp)
     os.makedirs(MODS, exist_ok=True)
-    c = read_cfg(cfgp); L = c["level"]
-    section = L.get("section").strip().lower()
+    try:
+        c = read_cfg(cfgp)
+    except configparser.Error as e:
+        sys.exit(f"{cfgp}: can't be read ({e})")
+    if not c.has_section("level"):
+        sys.exit(f"{cfgp}: no [level] section")
+    L = c["level"]
+    section = (L.get("section") or "").strip().lower()
     if not re.fullmatch(r"[a-z]\d_\d{3}", section):
         sys.exit("section must look like t3_000 (letter, digit, _, three digits)")
     obj = os.path.join(here, L.get("obj", "level.obj"))
     exit_to = L.get("exit_to", "t0_000").strip().lower()
+    for k_ in ("exit_to", "link_from", "lock_to"):          # these become file names / level strings: names only
+        v_ = (L.get(k_, "") or "").split(";")[0].strip().lower()
+        if v_ and not re.fullmatch(r"[a-z]\d_\d{3}", v_):
+            sys.exit(f"[level] {k_} = {v_}: must be a section name like t3_000")
     log(f"== {section} from {os.path.relpath(obj, ROOT)}")
     objects, mtl = parse_obj(obj)
 
@@ -479,8 +507,8 @@ def build(arg):
             kind = parts_[0].lower()
             if kind in ITEMS:                       # catalogue: model + id (consumables get a free id)
                 model, base = ITEMS[kind]
-                if base <= 10:
-                    pid = base                      # weapons: the id IS the weapon
+                if base <= 10 or base in KEY_IDS:
+                    pid = base                      # weapons / key items: the id IS the weapon / key
                 else:
                     top = 73 if base < 100 else base + 100      # postcards: free ids 54..72 only
                     pid = next((i for i in range(base, top) if i not in taken), None)
@@ -499,11 +527,14 @@ def build(arg):
             new_nodes.append(dict(name=nname, id=pid, pos=(m[0], m[1], m[2]), block=blk, yaw=yaw))
             if 10 < pid < 100:  # readable pickup (postcards, keys): text EXAMINE.<id>, kept in the inventory
                 tp = os.path.join(here, f"{nname}.txt")
-                if not os.path.exists(tp):
+                if pid in KEY_IDS and not os.path.exists(tp):
+                    pass                            # key item: the game's own EXAMINE.<id> text
+                elif not os.path.exists(tp):
                     with open(tp, "w", encoding="utf-8") as f:
                         f.write(f"It's a postcard from nowhere. It reads:\n\n\"Write your text in {nname}.txt\"\n")
                     log(f"  {nname}: created {os.path.relpath(tp, ROOT)} (placeholder text, edit it)")
-                texts[f"{pid:03d}"] = note_bytes(open(tp, encoding="utf-8").read())
+                if os.path.exists(tp):
+                    texts[f"{pid:03d}"] = note_bytes(open(tp, encoding="utf-8").read())
                 extra.append(dict(name=nname, action="EnableExaminePickup", arg=nname, undo="DisableExaminePickup",
                                   facing=(SPAWN[0] - m[0], SPAWN[2] - m[2]) if math.hypot(SPAWN[0] - m[0], SPAWN[2] - m[2]) > 0.1 else None, word=0xFF022000, box=(m[0] - 1.25, m[1] - 0.05, m[2] - 1.25,
                                                                            m[0] + 1.25, m[1] + 4.0, m[2] + 1.25)))
@@ -520,7 +551,7 @@ def build(arg):
     # A0_000 sigil, pipes03). The model's origin goes to the marker's lowest point (float the marker to lift it).
     if c.has_section("props"):
         reserved = {"spawn", "exit", "exit_from", "noexit", "sigil", "glow", "pk_shank", "save", "locked"}
-        prefixes = ("note_", "locked_", "ladder_", "lift_", "enemy_", "sound_", "door_", "hell_", "chap_")
+        prefixes = ("note_", "locked_", "ladder_", "lift_", "enemy_", "sound_", "door_", "kdoor_", "rdoor_", "flag_", "cam_", "warp_", "grav_", "hell_", "chap_")
         used = {t["name"] for t in new_nodes}
         for pname, spec in c["props"].items():
             pname = pname.strip().lower()
@@ -564,6 +595,8 @@ def build(arg):
     # 3.3n). Marker @enemy_<name> = pad that spawns it (EnableGenerator), @enemy_<name>_at = where it appears
     # (facing the pad; default 6 units beyond the pad).
     new_enemies = []
+    event_enemies = {m_.group(1).lower() for v in (c["events"].values() if c.has_section("events") else [])
+                     for m_ in re.finditer(r"(?:^|[|:])\s*enemy\s+(\w+)", v, re.I)}
     if c.has_section("enemies"):
         for ename, spec in c["enemies"].items():
             ename = ename.strip().lower()
@@ -593,6 +626,14 @@ def build(arg):
                 ang = math.degrees(math.atan2(-(SPAWN[0] - at[0]), SPAWN[2] - at[2]))   # facing the player start
                 new_enemies.append(dict(name=ename, rec=rec40, spawns=[(at[0], at[1], at[2], ang)]))
                 log(f"  enemy {ename} ({spec}, type {rec40[16]}) waiting at ({at[0]:.1f}, {at[2]:.1f}) from the start")
+                continue
+            if pad not in markers and ename in event_enemies:   # spawned by an [events] action, no pad
+                if pad + "_at" not in markers:
+                    sys.exit(f"[enemies] {ename}: used by [events]: put a marker @{pad}_at where it appears")
+                at = shift(markers[pad + "_at"])
+                ang = math.degrees(math.atan2(-(SPAWN[0] - at[0]), SPAWN[2] - at[2]))
+                new_enemies.append(dict(name=ename, rec=rec40, spawns=[(at[0], at[1], at[2], ang)]))
+                log(f"  enemy {ename} ({spec}, type {rec40[16]}) appears at ({at[0]:.1f}, {at[2]:.1f}) when an event calls it")
                 continue
             if pad not in markers:
                 sys.exit(f"[enemies] {ename}: no @{pad} marker")
@@ -647,6 +688,137 @@ def build(arg):
         extra.append(dict(name=key[:12], action="EnableDoor", arg=f"{to} {entry}", undo="DisableDoor", facing=fac,
                           word=0xFF002000, box=(m[0] - 1.3, m[1] - 0.05, m[2] - 1.3, m[0] + 1.3, m[1] + 4.0, m[2] + 1.3)))
         log(f"  door {dname} -> {to} {entry} at ({m[0]:.1f}, {m[1]:.1f}, {m[2]:.1f})")
+    # ---- runtime actions (2026-12-23, TEST): exist only while the private devhook / a future runtime DLL is
+    # loaded; without it these spots do nothing. Notes "Script actions, key items, debug menu".
+    # @kdoor_<name> + [keydoors] <name> = <key> <section|self> [entry] [lock N] [consume [unlock N]]
+    #   <key> = a KEY_ITEMS kind, an item id, or flag:<n> (story flag n set = open).
+    #   keep (default): the key opens the door while it is in the inventory (a master key).
+    #   consume: examining the door uses the key up, shows the unlock text (kdoor_<name>_unlock.txt, default the
+    #   game's UNLOCK.000 "The keycard unlocked the gate.") and the door stays open (an automatic story flag).
+    #   lock N: OPEN.N from kdoor_<name>.txt (no N = "It's locked.").
+    def used_runtime_flags():
+        used = set()
+        for f in os.listdir(MODS):
+            if f.upper().endswith(".SCN") and f.upper() != section.upper() + ".SCN":
+                try:
+                    d = lb._load(os.path.join(MODS, f))
+                except Exception:
+                    continue
+                used.update(int(x) for x in re.findall(rb" consume (\d+) ", d))
+        if os.path.isdir(EV_DIR):
+            for f in os.listdir(EV_DIR):
+                if f.upper() != section.upper() + ".TXT":
+                    used.update(int(x) for x in re.findall(r"(?m)^once (\d+)", open(os.path.join(EV_DIR, f), encoding="utf-8").read()))
+        return used
+    taken_nums = set(texts) | set(open_texts)
+    kdoors = dict(c["keydoors"].items()) if c.has_section("keydoors") else {}
+    # numbers written in [keydoors] (lock / unlock texts) are never handed out automatically
+    reserved_nums = {f"{int(x):03d}" for v in kdoors.values() for x in re.findall(r"\b(\d{1,3})\b", v.split(";")[0])}
+    if c.has_section("events"):
+        reserved_nums |= {f"{int(x):03d}" for v in c["events"].values() for x in re.findall(r"(?i)\bmessage\s+(\d{1,3})\b", v)}
+    def free_num():
+        """a text number 905..999 unused by this build and by every OTHER installed level (stable between rebuilds)"""
+        others = set()
+        if os.path.isdir(MAN_DIR):
+            for mf in os.listdir(MAN_DIR):
+                if mf.upper() != section.upper() + ".TXT":
+                    others.update(re.findall(r"(?i)(?:OPEN|EXAMINE)\.(\d{3})",
+                                             open(os.path.join(MAN_DIR, mf), errors="replace").read()))
+        for i in range(905, 1000):
+            n = f"{i:03d}"
+            if n not in taken_nums and n not in others and n not in reserved_nums:
+                taken_nums.add(n)
+                return n
+        sys.exit("no free text number 905..999 left")
+    rt_flags = None
+    for dname, spec in kdoors.items():
+        key = f"kdoor_{dname}"
+        if len(key) > 12:
+            sys.exit(f"[keydoors] {dname}: name too long (max 6 characters)")
+        if key not in markers:
+            sys.exit(f"[keydoors] {dname}: no @{key} marker in the OBJ")
+        parts_ = spec.split(";")[0].split()
+        if len(parts_) < 2:
+            sys.exit(f"[keydoors] {dname}: write  <key> <section> [entry] [lock N] [consume], e.g. keycard t3_001 start 950 consume")
+        k = parts_[0].lower()
+        to = section if parts_[1].lower() == "self" else parts_[1].lower()
+        rest = [x for x in parts_[2:] if x.lower() != "lock"]     # "lock N" and a bare N mean the same
+        consume = "consume" in rest
+        unlock = None
+        if consume:
+            i = rest.index("consume")
+            if i + 1 < len(rest) and rest[i + 1].isdigit():
+                unlock = rest.pop(i + 1)
+            rest.pop(i)
+        msg = rest.pop() if rest and rest[-1].isdigit() else ""
+        entry = rest[0] if rest else "start"
+        if msg:
+            tp = os.path.join(here, f"{key}.txt")
+            if os.path.exists(tp):
+                open_texts[f"{int(msg):03d}"] = note_bytes(open(tp, encoding="utf-8").read())
+            msg = str(int(msg))
+        m = shift(markers[key])
+        src = shift(markers[key + "_from"]) if key + "_from" in markers else SPAWN
+        fac = (src[0] - m[0], src[2] - m[2]) if math.hypot(src[0] - m[0], src[2] - m[2]) > 0.1 else None
+        box = (m[0] - 1.3, m[1] - 0.05, m[2] - 1.3, m[0] + 1.3, m[1] + 4.0, m[2] + 1.3)
+        if k.startswith("flag:") or k.startswith("noflag:"):
+            inv = k.startswith("noflag:") or k[5:].startswith("!")
+            ntxt = k.split(":", 1)[1].lstrip("!")
+            if not ntxt.isdigit() or not 0 <= int(ntxt) < 100:
+                sys.exit(f"[keydoors] {dname}: write flag:N, flag:!N or noflag:N (N = 0..99)")
+            n = int(ntxt)
+            extra.append(dict(name=key, action="FlagDoor", arg=f"{'!' if inv else ''}{n} {to} {entry} {msg or '-'}", undo="KeyDoorOff",
+                              facing=fac, word=0xFF002000, box=box))
+            log(f"  flag door {dname}: {'open UNTIL' if inv else 'open while'} flag {n} is set -> {to} {entry}"
+                f" at ({m[0]:.1f}, {m[1]:.1f}, {m[2]:.1f})  [needs the runtime]")
+            continue
+        kid = KEY_ITEMS[k][1] if k in KEY_ITEMS else int(k) if re.fullmatch(r"[0-9]{1,4}", k) else None
+        if kid is None:
+            sys.exit(f"[keydoors] {dname}: unknown key {k!r}; choose from {', '.join(KEY_ITEMS)}, an item id or flag:<n>")
+        arg = f"{kid} {to} {entry} {msg or '-'}"
+        if consume:
+            if rt_flags is None:
+                rt_flags = used_runtime_flags()
+            flag = next((f for f in range(99, 49, -1) if f not in rt_flags), None)   # auto flags 99..50
+            if flag is None:
+                sys.exit("[keydoors] no free automatic flag (99..50) left")
+            rt_flags.add(flag)
+            unlock = f"{int(unlock):03d}" if unlock else free_num()
+            tp = os.path.join(here, f"{key}_unlock.txt")
+            if os.path.exists(tp):
+                open_texts[unlock] = note_bytes(open(tp, encoding="utf-8").read())
+            else:                        # the game's own "The keycard unlocked the gate.", per language (dump)
+                unl_texts = {l: open(os.path.join(DUMP, l, "UNLOCK.000"), "rb").read() for l in LANGS
+                       if os.path.exists(os.path.join(DUMP, l, "UNLOCK.000"))}
+                open_texts[unlock] = unl_texts or note_bytes("The key unlocked the door.")
+            arg += f" consume {flag} {int(unlock)}"
+        extra.append(dict(name=key, action="KeyDoor", arg=arg, undo="KeyDoorOff", facing=fac, word=0xFF002000, box=box))
+        log(f"  key door {dname}: item {kid} -> {to} {entry}, else locked "
+            f"{'OPEN.' + msg if msg else '(It is locked.)'}"
+            + (f", consume (flag {flag}, unlock text OPEN.{unlock})" if consume else ", keep")
+            + f" at ({m[0]:.1f}, {m[1]:.1f}, {m[2]:.1f})  [needs the runtime]")
+    # @rdoor_<name> + [randomdoors] <name> = <section> [entry] | <section> [entry] | ...  (self allowed):
+    # a door that leads to one of the targets, picked at random every time the player walks up to it.
+    rdoors = dict(c["randomdoors"].items()) if c.has_section("randomdoors") else {}
+    for dname, spec in rdoors.items():
+        key = f"rdoor_{dname}"
+        if len(key) > 12:
+            sys.exit(f"[randomdoors] {dname}: name too long (max 6 characters)")
+        if key not in markers:
+            sys.exit(f"[randomdoors] {dname}: no @{key} marker in the OBJ")
+        opts = []
+        for o in spec.split(";")[0].split("|"):
+            w = o.split()
+            if w:
+                opts.append(f"{section if w[0].lower() == 'self' else w[0].lower()} {w[1] if len(w) > 1 else 'start'}")
+        if not opts:
+            sys.exit(f"[randomdoors] {dname}: give targets, e.g.  t3_001 | t3_002 start | self")
+        m = shift(markers[key])
+        src = shift(markers[key + "_from"]) if key + "_from" in markers else SPAWN
+        fac = (src[0] - m[0], src[2] - m[2]) if math.hypot(src[0] - m[0], src[2] - m[2]) > 0.1 else None
+        extra.append(dict(name=key, action="RandomDoor", arg=" | ".join(opts), undo="DisableDoor", facing=fac,
+                          word=0xFF002000, box=(m[0] - 1.3, m[1] - 0.05, m[2] - 1.3, m[0] + 1.3, m[1] + 4.0, m[2] + 1.3)))
+        log(f"  random door {dname}: {' | '.join(opts)} at ({m[0]:.1f}, {m[1]:.1f}, {m[2]:.1f})  [needs the runtime]")
     # @hell_<name>: walk-in HellTransition zone (no prompt, like the originals M1_004 -> M0_004, V0_000 -> V1_000).
     # [hell] <name> = <section> [entry]; originals mostly give only the section (normal <-> hell twin of the same
     # room, 🟡 position kept), P1_000 gives 'P0_000 start2'. The marker's floor extent IS the zone (min 1 x 1).
@@ -673,6 +845,295 @@ def build(arg):
         extra.append(dict(name=key, action="HellTransition", arg=arg, undo="", facing=(0.0, 1.0),
                           word=0xFF208000, box=box))
         log(f"  hell transition {hname} -> '{arg}' zone x {box[0]:.1f}..{box[3]:.1f} z {box[2]:.1f}..{box[5]:.1f}")
+    # @flag_<name> + [flags] <name> = set N | clear N: walk-in zone that sets / clears story flag N (0..49 yours,
+    # 50..99 automatic for consume doors). Runtime action (devhook); a [keydoors] flag:N door checks it.
+    fl = dict(c["flags"].items()) if c.has_section("flags") else {}
+    for fname_, spec in fl.items():
+        key, box = zone("flags", "flag", fname_)
+        w = spec.split(";")[0].split()
+        if len(w) != 2 or w[0].lower() not in ("set", "clear") or not w[1].isdigit() or not 0 <= int(w[1]) < 50:
+            sys.exit(f"[flags] {fname_}: write  set N  or  clear N  (N = 0..49; 50..99 are used automatically)")
+        extra.append(dict(name=key, action="SetFlag" if w[0].lower() == "set" else "ClearFlag", arg=str(int(w[1])),
+                          undo="", facing=(0.0, 1.0), word=0xFF208000, box=box))
+        log(f"  flag zone {fname_}: {w[0].lower()} flag {int(w[1])} zone x {box[0]:.1f}..{box[3]:.1f} z {box[2]:.1f}..{box[5]:.1f}  [needs the runtime]")
+    # @cam_<name> + [camera] <name> = fov|roll|height <value> [seconds] [while]  or  fov|roll|height default:
+    # walk-in zone that changes the camera: fov in degrees (game 54, running 62), roll in degrees (tilted view),
+    # height in metres (negative = lower). "while" = back to normal when the player leaves. Runtime (devhook).
+    CAM_ACT = {"fov": "CameraFov", "roll": "CameraRoll", "height": "CameraHeight",
+               "sway": "Sway", "shake": "Shake", "turn": "Turn", "probe": "Probe"}
+    # also: sway <roll deg> [height m] [period s] [while] | shake <1..255> [decay] | turn <deg>  (bizarre, 2026-12-23)
+    cams = dict(c["camera"].items()) if c.has_section("camera") else {}
+    for cname, spec in cams.items():
+        key, box = zone("camera", "cam", cname)
+        w = spec.split(";")[0].split()
+        if not w or w[0].lower() not in CAM_ACT or (len(w) < 2 and w[0].lower() != "probe"):
+            sys.exit(f"[camera] {cname}: write  fov|roll|height <value> [seconds] [while]   or   fov default")
+        hold = "while" in [x.lower() for x in w]
+        w = [x for x in w if x.lower() != "while"]
+        act = CAM_ACT[w[0].lower()]
+        if w[0].lower() in ("sway", "shake", "turn", "probe"):
+            arg = " ".join(f"{float(x):g}" for x in w[1:4])
+        else:
+            arg = "default" if w[1].lower() == "default" else f"{float(w[1]):g} {float(w[2]) if len(w) > 2 else 0:g}"
+        if hold and act in ("Shake", "Turn", "Probe"):
+            hold = False
+        extra.append(dict(name=key, action=act, arg=arg, undo=act + "Off" if hold else "",
+                          facing=(0.0, 1.0), word=0xFF208000, box=box))
+        log(f"  camera zone {cname}: {w[0].lower()} {arg}{' (while inside)' if hold else ''}  [needs the runtime]")
+    # @warp_<name> + target marker @warp_<name>_to + [warps] <name> = keep|drop [turn <deg>]: walk-in zone that moves
+    # the player to the target (same level). keep = your offset to the zone centre is kept (seamless: build two
+    # identical spots), drop = you land on the target. turn spins the view (and a keep offset). Runtime (devhook).
+    # Put the target OUTSIDE every warp zone (else you bounce back).
+    warps = dict(c["warps"].items()) if c.has_section("warps") else {}
+    for wname, spec in warps.items():
+        key, box = zone("warps", "warp", wname)
+        if key + "_to" not in markers:
+            sys.exit(f"[warps] {wname}: no @{key}_to target marker in the OBJ")
+        w = spec.split(";")[0].lower().split()
+        mode = "drop" if "drop" in w else "keep"
+        turn = float(w[w.index("turn") + 1]) if "turn" in w and w.index("turn") + 1 < len(w) else 0.0
+        sx, sy, sz = (box[0] + box[3]) / 2, box[1] + 0.05, (box[2] + box[5]) / 2
+        d = shift(markers[key + "_to"])
+        extra.append(dict(name=key, action="Warp", arg=f"{sx:.3f} {sy:.3f} {sz:.3f} {d[0]:.3f} {d[1]:.3f} {d[2]:.3f} {turn:g} {mode}",
+                          undo="", facing=(0.0, 1.0), word=0xFF208000, box=box))
+        log(f"  warp {wname}: ({sx:.1f}, {sy:.1f}, {sz:.1f}) -> ({d[0]:.1f}, {d[1]:.1f}, {d[2]:.1f}) {mode}, turn {turn:g}  [needs the runtime]")
+    # @grav_<name> + [gravity] <name> = <scale> [while] [high <m>]: gravity inside the zone (1 normal, 0.3 moon,
+    # 2 heavy, 0 drift, negative = updraft that lifts you). The zone reaches 12 m up (high <m> to change), so jumps stay
+    # inside. [level] gravity = <scale>: the whole level. Reset to normal in every other section. Runtime (devhook).
+    gz = dict(c["gravity"].items()) if c.has_section("gravity") else {}
+    for gname, spec in gz.items():
+        key, box = zone("gravity", "grav", gname)
+        w = spec.split(";")[0].lower().split()
+        high = float(w[w.index("high") + 1]) if "high" in w else 12.0
+        box = (box[0], box[1], box[2], box[3], box[1] + 0.05 + high, box[5])
+        hold = "while" in w
+        if w and w[0] == "flip":
+            # <name> = flip [seconds] [eye <m>] [while] [high <m>]: walk on the ceiling (gravity -1, view rolled 180).
+            # Make the zone exactly as high as the room (high = ceiling height), so a missing ceiling can't fling you.
+            nums = [x for x in w[1:] if re.fullmatch(r"-?\d+(\.\d+)?", x) and (w.index(x) == 0 or w[w.index(x) - 1] not in ("eye", "high"))]
+            secs = float(nums[0]) if nums else 1.2
+            eye = float(w[w.index("eye") + 1]) if "eye" in w else -1.6
+            extra.append(dict(name=key, action="Flip", arg=f"{secs:g} {eye:g}", undo="Unflip" if hold else "",
+                              facing=(0.0, 1.0), word=0xFF208000, box=box))
+            log(f"  gravity zone {gname}: FLIP over {secs:g} s, eye {eye:g}{' (while inside)' if hold else ''}, {high:g} m high  [needs the runtime]")
+            continue
+        try:
+            scale = float(w[0])
+        except (IndexError, ValueError):
+            sys.exit(f"[gravity] {gname}: write  <scale> [while] [high <metres>]  or  flip [seconds] [eye <m>] [while]")
+        extra.append(dict(name=key, action="Gravity", arg=f"{scale:g}", undo="GravityOff" if hold else "",
+                          facing=(0.0, 1.0), word=0xFF208000, box=box))
+        log(f"  gravity zone {gname}: {scale:g}{' (while inside)' if hold else ''}, {high:g} m high  [needs the runtime]")
+    if L.get("gravity", "").split(";")[0].strip():
+        g = float(L.get("gravity").split(";")[0].strip())
+        extra.append(dict(name="grav_level", action="Gravity", arg=f"{g:g}", undo="", facing=(0.0, 1.0), word=0xFF208000,
+                          box=(-1500.0, -1500.0, -1500.0, 1500.0, 1500.0, 1500.0)))
+        log(f"  level gravity {g:g}  [needs the runtime]")
+    # ---- [events] (runtime): <name> = [once] [onload] [if <cond> [and <cond>]] : <action> | <action> | leave: <action> ...
+    # Compiled into <game>\D2Events\<SECTION>.txt (the runtime reads it; not a game file, not in ~INDEX). A zone
+    # @ev_<name> (floor size, 4 m high) runs Event '<name>' (+ EventOff for the leave part); onload = the whole level;
+    # neither = only reachable with "event <name>" from another event. GUIDE 5d has the full list.
+    events_txt = None
+    evs = {k.strip().lower(): v for k, v in c["events"].items()} if c.has_section("events") else {}
+    if evs:
+        if rt_flags is None:
+            rt_flags = used_runtime_flags()
+        sounds_ = {k.strip().lower() for k in c["sounds"]} if c.has_section("sounds") else set()
+        enemies_ = {k.strip().lower() for k in c["enemies"]} if c.has_section("enemies") else set()
+        pickups_ = {t["name"]: t["id"] for t in new_nodes if t["id"] != 0xFFFFFFFF}
+        HEAD = {"once", "onload", "if", "and", "not", "flag", "has", "held", "picked", "chance"}
+        GIVE = dict({k: v[1] for k, v in KEY_ITEMS.items()}, pills=100, healthpack=200, antidote=300, adrenaline=400)
+        ENVK = {"rgb": "r", "dist": "i", "density": "h", "int32": "i", "int": "h"}
+        def num(x, what):
+            try:
+                return float(x)
+            except ValueError:
+                sys.exit(f"[events] {ename}: {what}: {x!r} is not a number")
+        def item_id(x, what, keys_only=False):
+            x = x.lower()
+            if x.isdigit():
+                return int(x)
+            if x in GIVE and (not keys_only or x in KEY_ITEMS):
+                return GIVE[x]
+            if not keys_only and x in pickups_:
+                return pickups_[x]
+            sys.exit(f"[events] {ename}: {what}: unknown item {x!r} (keys: {', '.join(KEY_ITEMS)}"
+                     + ("" if keys_only else ", pills, healthpack, antidote, adrenaline, your [items] names") + ", or a number)")
+        def text_num(t):
+            n_ = free_num(); open_texts[n_] = note_bytes(t); return int(n_)
+        def compile_act(a):
+            w = a.split()
+            v = w[0].lower(); r = w[1:]
+            if v == "wait":
+                return f"wait {num(r[0] if r else '', 'wait'):g}"
+            if v == "message":
+                rest = a.split(None, 1)[1].strip() if len(w) > 1 else ""
+                if rest.isdigit():
+                    tp = os.path.join(here, f"message_{int(rest)}.txt")
+                    if os.path.exists(tp):
+                        open_texts[f"{int(rest):03d}"] = note_bytes(open(tp, encoding="utf-8").read())
+                    elif not os.path.exists(os.path.join(DUMP, "EN", f"OPEN.{int(rest):03d}")):
+                        log(f"  WARNING [events] {ename}: message {rest}: no message_{int(rest)}.txt and no game text OPEN.{int(rest):03d}")
+                    return f"message {int(rest)}"
+                if not rest:
+                    sys.exit(f"[events] {ename}: message needs a number or a text in quotes")
+                return f"message {text_num(rest.strip().strip(chr(34)))}"
+            if v == "flag" and len(r) == 2 and r[0].lower() in ("set", "clear", "toggle") and r[1].isdigit() and int(r[1]) < 50:
+                return f"flag {r[0].lower()} {int(r[1])}"
+            if v == "flag":
+                sys.exit(f"[events] {ename}: write  flag set N / flag clear N / flag toggle N  (N = 0..49; 50..99 are automatic)")
+            if v in ("give", "take") and r:
+                return f"{v} {item_id(r[0], v)}"
+            if v in ("fov", "roll", "height"):
+                if not r:
+                    sys.exit(f"[events] {ename}: {v} <value> [seconds]  or  {v} default [seconds]")
+                return f"{v} {'default' if r[0].lower() == 'default' else f'{num(r[0], v):g}'} {num(r[1], v) if len(r) > 1 else 0:g}"
+            if v in ("sway", "shake", "turn", "gravity"):
+                if v == "sway" and r and r[0].lower() == "off":
+                    return "sway off"
+                if v == "gravity" and r and r[0].lower() == "default":
+                    return "gravity default"
+                if not r:
+                    sys.exit(f"[events] {ename}: {v} needs a value")
+                return v + " " + " ".join(f"{num(x, v):g}" for x in r[:3])
+            if v in ("flip", "unflip"):
+                return v + "".join(f" {num(x, v):g}" for x in r[:1])
+            if v == "tp":
+                if len(r) == 1:
+                    k_ = r[0].lower().lstrip("@")
+                    if k_ in ("spawn", "start") and k_ not in markers:
+                        return f"tp {SPAWN[0]:.3f} {SPAWN[1] + 1.7:.3f} {SPAWN[2]:.3f}"
+                    if k_ not in markers:
+                        sys.exit(f"[events] {ename}: tp {r[0]}: no @{k_} marker in the OBJ")
+                    m_ = shift(markers[k_])
+                    return f"tp {m_[0]:.3f} {m_[1] + 1.7:.3f} {m_[2]:.3f}"
+                if len(r) == 3:
+                    return "tp " + " ".join(f"{num(x, 'tp'):.3f}" for x in r)
+                sys.exit(f"[events] {ename}: tp <marker>  or  tp x y z")
+            if v == "hud" and r and r[0].lower() in ("on", "off"):
+                return f"hud {r[0].lower()}"
+            if v == "env":
+                if not r:
+                    sys.exit(f"[events] {ename}: env <seconds> fog=r,g,b fog_far=8 ...  or  env <seconds> default")
+                secs = num(r[0], "env"); out = [f"env {secs:g}"]
+                for kv in r[1:]:
+                    if kv.lower() == "default":
+                        out.append("default"); continue
+                    if "=" not in kv or kv.split("=")[0] not in envtool.FIELDS:
+                        sys.exit(f"[events] {ename}: env {kv}: write field=value, fields: {', '.join(envtool.FIELDS)}")
+                    fk, fv = kv.split("=", 1); off, kind = envtool.FIELDS[fk]
+                    buf = bytearray(88); envtool.put(buf, 0, fk, fv)
+                    raw = struct.unpack_from("<i" if kind in ("dist", "int32") else "<H", buf, off)[0]
+                    out.append(f"{off - 20}:{ENVK[kind]}:{raw}")
+                if len(out) == 1:
+                    sys.exit(f"[events] {ename}: env {secs:g}: give fields or default")
+                return " ".join(out)
+            if v in ("sound", "stopsound") and r:
+                if r[0].lower() not in sounds_:
+                    sys.exit(f"[events] {ename}: {v} {r[0]}: not in [sounds] (add it there, no marker needed)")
+                return f"{v} {r[0].lower()}"
+            if v == "enemy" and r:
+                if r[0].lower() not in enemies_:
+                    sys.exit(f"[events] {ename}: enemy {r[0]}: not in [enemies]")
+                return f"enemy {r[0].lower()}"
+            if v == "music" and r:
+                # PlayBGMusic '<slot> <fade frames>': slot 0 = this level's own [level] music (slot 1 = its battle
+                # music, the game switches that itself). Other tracks can't be loaded by a script (sub_1400B4B10).
+                if r[0].lower() == "stop":
+                    return "music stop"
+                if r[0].lower() in ("level", "start", "play"):
+                    if (L.get("music", "none") or "none").split(";")[0].strip().lower() in ("", "none", "off", "silent"):
+                        log(f"  WARNING [events] {ename}: music level: this level has no music ([level] music = none)")
+                    secs = num(r[1], "music") if len(r) > 1 else 0
+                    return f"music 0 {min(65000, int(secs * 60))}"
+                sys.exit(f"[events] {ename}: write  music level [fade seconds]  or  music stop  (an event can only start/stop"
+                         " the level's own music: set it with [level] music = <track>)")
+            if v in ("hide", "show") and r:
+                return f"{v} {r[0].lower()}"
+            if v == "trigger" and len(r) == 2 and r[0].lower() in ("on", "off"):
+                return f"trigger {r[0].lower()} {r[1].lower()}"
+            if v == "event" and r:
+                if r[0].lower() not in evs:
+                    sys.exit(f"[events] {ename}: event {r[0]}: no such event in [events]")
+                return f"event {r[0].lower()}"
+            if v == "load" and r:
+                to_ = section if r[0].lower() == "self" else r[0].lower()
+                if not re.fullmatch(r"[a-z]\d_\d{3}", to_):
+                    sys.exit(f"[events] {ename}: load {r[0]}: not a section name")
+                return f"load {to_} {r[1] if len(r) > 1 else 'start'}"
+            if v == "log":
+                return "log " + a.split(None, 1)[1] if len(w) > 1 else "log"
+            if v == "game" and r:
+                return "game " + " ".join(r)
+            sys.exit(f"[events] {ename}: unknown action {a!r} (GUIDE 5d lists them)")
+        lines = [f"; D2ModKit events for {section.upper()} - written by the kit from levels\\{os.path.basename(here)}\\level.cfg [events]."
+                 " Do not edit: change level.cfg and build again."]
+        for ename, spec in evs.items():
+            if not re.fullmatch(r"[a-z0-9_]{1,24}", ename):
+                sys.exit(f"[events] {ename}: letters, digits, _ only")
+            head, body = "", spec.strip()
+            if ":" in body:
+                h_, rest_ = body.split(":", 1)
+                hw = h_.lower().split()
+                if all(x in HEAD or x.isdigit() or x in ITEMS or x in pickups_ for x in hw):
+                    head, body = h_, rest_
+            hw = head.lower().split()
+            once = "once" in hw; onload = "onload" in hw
+            conds, i_ = [], (hw.index("if") + 1 if "if" in hw else len(hw))
+            while i_ < len(hw):
+                neg = hw[i_] == "not"; i_ += neg
+                if i_ + 1 >= len(hw):
+                    sys.exit(f"[events] {ename}: unfinished condition after 'if' (e.g. if flag 3 and has keycard)")
+                k_, x_ = hw[i_], hw[i_ + 1]
+                if k_ == "flag" and x_.isdigit() and int(x_) < 100:
+                    conds.append(f"if {'not ' if neg else ''}flag {int(x_)}")
+                elif k_ in ("has", "held"):
+                    conds.append(f"if {'not ' if neg else ''}held {item_id(x_, 'if has', keys_only=True)}")
+                elif k_ == "picked":
+                    conds.append(f"if {'not ' if neg else ''}picked {item_id(x_, 'if picked')}")
+                elif k_ == "chance" and x_.isdigit():
+                    conds.append(f"if chance {min(100, int(x_))}")
+                else:
+                    sys.exit(f"[events] {ename}: unknown condition {' '.join(hw[i_:i_ + 2])!r} (flag N, has <key>, picked <item>, chance N)")
+                i_ += 2
+                if i_ < len(hw):
+                    if hw[i_] != "and":
+                        sys.exit(f"[events] {ename}: join conditions with 'and'")
+                    i_ += 1
+            acts, leave = [], []
+            cur = acts
+            for part in body.split("|"):
+                part = " ".join(part.split())                   # no line breaks / tabs into the events file
+                if part.lower().startswith("leave:"):
+                    cur = leave; part = part[6:].strip()
+                if part:
+                    cur.append(compile_act(part))
+            if not acts and not leave:
+                sys.exit(f"[events] {ename}: no actions after ':'")
+            lines.append(f"event {ename}")
+            if once:
+                fl_ = next((f for f in range(99, 49, -1) if f not in rt_flags), None)
+                if fl_ is None:
+                    sys.exit("[events] no free automatic flag (99..50) left for 'once'")
+                rt_flags.add(fl_); lines.append(f"once {fl_}")
+            lines += conds + [f"do {x}" for x in acts] + [f"leave {x}" for x in leave] + ["end"]
+            key = f"ev_{ename}"
+            if onload:
+                extra.append(dict(name=key[:12], action="Event", arg=ename, undo="", facing=(0.0, 1.0), word=0xFF208000,
+                                  box=(-1500.0, -1500.0, -1500.0, 1500.0, 1500.0, 1500.0)))
+                where = "when the level loads"
+            elif key in markers:
+                if len(key) > 12:
+                    sys.exit(f"[events] {ename}: name too long for a zone marker (max 9 characters)")
+                key, box = zone("events", "ev", ename)
+                extra.append(dict(name=key, action="Event", arg=ename, undo="EventOff" if leave else "", facing=(0.0, 1.0),
+                                  word=0xFF208000, box=box))
+                where = f"zone x {box[0]:.1f}..{box[3]:.1f} z {box[2]:.1f}..{box[5]:.1f}"
+            else:
+                where = "no zone (only via 'event " + ename + "' from another event)"
+            log(f"  event {ename}: {len(acts)} action(s){f', {len(leave)} on leave' if leave else ''}{', once' if once else ''}"
+                f"{f', {len(conds)} condition(s)' if conds else ''}, {where}  [needs the runtime]")
+        events_txt = "\n".join(lines) + "\n"
     # @chap_<name>: walk-in chapter change (TEST 2026-12-15, notes 3.3l-5). [chapters] <name> = chapterN <section> [entry]
     # -> LoadEpisodeCinemaSection 'chapterN <section> <entry>' (the exe's own form: 'chapter2 v0_000 start' = chapter
     # card from CHAPTERS.TBL, then the section); <section> [entry] alone -> LoadEpisodeSection '<section> <entry>'.
@@ -751,7 +1212,8 @@ def build(arg):
         for lang in LANGS:
             p = os.path.join(MODS, lang, fname)
             os.makedirs(os.path.dirname(p), exist_ok=True)
-            open(p, "wb").write(b); note_files.append(p)
+            open(p, "wb").write(b.get(lang, b.get("EN", next(iter(b.values())))) if isinstance(b, dict) else b)
+            note_files.append(p)
     # [chapter_titles] N = TITLE | subtitle  -> <LANG>\CHAPTERS.TBL = the game's 5 lines (per language) + yours.
     # Line format (notes 3.3l-5): \x03TITLE|\x02subtitle, CRLF between lines. N may also replace 1-5.
     if c.has_section("chapter_titles") and len(c["chapter_titles"]):
@@ -779,10 +1241,13 @@ def build(arg):
             shutil.copyfile(os.path.join(DUMP, "CONFIG", "VILLAGE.INI"), p)
         b = open(p, "rb").read()
         for k, v in c["episodes"].items():
-            cin, sec = v.split(";")[0].split()[:2]
+            ws_ = v.split(";")[0].split()
+            if len(ws_) < 2 or not k.strip().isdigit() or not re.fullmatch(r"[a-z]\d_\d{3}", ws_[1].lower()):
+                sys.exit(f"[episodes] {k} = {v}: write  N = <cinema> <section>, e.g. 6 = chapter6 t6_000")
+            cin, sec = ws_[:2]
             for key_, val in ((f"StartCinema{k.strip()}", cin), (f"StartSection{k.strip()}", sec)):
-                if re.search(rb"^" + key_.encode() + rb"\s*=", b, re.M):
-                    b = re.sub(rb"^(" + key_.encode() + rb"\s*=\s*)\S+", lambda m: m.group(1) + val.encode(), b, flags=re.M)
+                if re.search(rb"^" + re.escape(key_.encode()) + rb"\s*=", b, re.M):
+                    b = re.sub(rb"^(" + re.escape(key_.encode()) + rb"\s*=\s*)\S+", lambda m: m.group(1) + val.encode(), b, flags=re.M)
                 else:
                     b = re.sub(rb"(\r\n\r\n; Survivor)", lambda m: f"\r\n{key_} = {val}".encode() + m.group(1), b, count=1)
         open(p, "wb").write(b); note_files.append(p)
@@ -910,14 +1375,63 @@ def build(arg):
                         os.path.join(DUMP, "~INDEX"), MODS, os.path.join(MODS, "~INDEX"), "--game", GAME],
                        check=True, stdout=subprocess.DEVNULL)
         shutil.copyfile(os.path.join(MODS, "~INDEX"), os.path.join(GAME, "~INDEX"))
-        log("installed: " + ", ".join(os.path.relpath(p, MODS) for p in changed) + ", ~INDEX")
+        ev_rel = os.path.join(EV_GAME, section.upper() + ".TXT")
+        ev_src, ev_dst = os.path.join(EV_DIR, section.upper() + ".TXT"), os.path.join(GAME, ev_rel)
+        if events_txt:                                       # runtime events: outside mods\ (never in ~INDEX)
+            os.makedirs(EV_DIR, exist_ok=True); os.makedirs(os.path.dirname(ev_dst), exist_ok=True)
+            for p_ in (ev_src, ev_dst):
+                with open(p_, "w", encoding="utf-8", newline="\r\n") as f:
+                    f.write(events_txt)
+        else:                                                # no [events] (any more): no stale file
+            for p_ in (ev_src, ev_dst):
+                if os.path.exists(p_):
+                    os.remove(p_)
+        log("installed: " + ", ".join(os.path.relpath(p, MODS) for p in changed) + (f", {ev_rel}" if events_txt else "") + ", ~INDEX")
         os.makedirs(MAN_DIR, exist_ok=True)                  # what this level installed (for remove)
         with open(os.path.join(MAN_DIR, section.upper() + ".txt"), "w", encoding="utf-8") as f:
-            f.write("".join(os.path.relpath(p, MODS) + "\n" for p in changed))
+            f.write("".join(os.path.relpath(p, MODS) + "\n" for p in changed) + (ev_rel + "\n" if events_txt else ""))
+        rt_used = sorted({e["action"] for e in extra if e.get("action") in RUNTIME_ACTIONS})
+        if rt_used:
+            st = runtime_status(GAME)
+            if st is None:
+                log("  WARNING: this level uses runtime features (" + ", ".join(rt_used) + ") but the game folder has no"
+                    " D2ModKit Runtime: they do nothing in game.  python d2mod.py runtime install")
+            elif st == "other":
+                log("  WARNING: the game folder has an avrt.dll that is not the D2ModKit Runtime: runtime features ("
+                    + ", ".join(rt_used) + ") may do nothing")
+        if "--reload" in sys.argv:
+            reload_game()
     nf = stats["faces"]
     log(f"done: {nf} faces{'  (WARNING: the DS budget is ~2,048 per frame incl. enemies; keep it lower)' if nf > 1500 else ''},"
         f" {len(col)} collision polygons, visibility radius {sector:.1f}, previews in {os.path.relpath(prev, ROOT)}")
     log(f"restart the game; reach it via {'New Game' if L.getboolean('start_here', False) else (link or 'StartSection0 / a linked exit')}")
+
+# Script actions that only exist while the D2ModKit Runtime (public avrt.dll) or the private devhook is loaded.
+RUNTIME_ACTIONS = {"KeyDoor", "FlagDoor", "RandomDoor", "SetFlag", "ClearFlag", "CameraFov", "CameraRoll", "CameraHeight",
+                   "Warp", "Turn", "Sway", "Shake", "Gravity", "Flip", "Unflip", "Probe", "Event", "Message"}
+
+def runtime_status(game):
+    """None = no avrt.dll, 'runtime' = D2ModKit Runtime, 'devhook' = the private dev hook, 'other' = something else."""
+    p = os.path.join(game, "avrt.dll")
+    if not os.path.exists(p):
+        return None
+    b = open(p, "rb").read()
+    return "runtime" if b"D2ModKit Runtime" in b else "devhook" if b"devhook for Dementium II" in b else "other"
+
+def reload_game():
+    """Hot reload: the runtime (or devhook) runs commands written to its commands.txt while the game is running."""
+    st = runtime_status(GAME)
+    if st == "runtime":
+        p = os.path.join(GAME, "D2Runtime", "commands.txt")
+    elif st == "devhook":
+        p = os.path.join(ROOT, "devhook", "commands.txt")
+    else:
+        log("  --reload: no runtime in the game folder (python d2mod.py runtime install), restart the game instead"); return
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "a", encoding="utf-8") as f:
+        f.write("reload\n")
+    log("  --reload: sent 'reload' to the running game (only works for files the game knew at startup; a NEW level"
+        " or new textures/texts still need a restart)")
 
 def _inside_xz(pts, x, z):
     s = 0
@@ -1170,7 +1684,7 @@ def make_blend(d, name):
               "bpy.ops.object.origin_set(type='ORIGIN_GEOMETRY', center='BOUNDS')\n"
               "bpy.ops.object.select_all(action='DESELECT')\n"
               f"bpy.ops.wm.save_as_mainfile(filepath=r'{out}')\n")
-    r = subprocess.run([exe, "-b", "--factory-startup", "--python-expr", script], capture_output=True, text=True)
+    r = subprocess.run([exe, "-b", "--factory-startup", "--disable-autoexec", "--python-expr", script], capture_output=True, text=True)
     if os.path.exists(out):
         log(f"  {name}.blend made (open it in Blender; export OBJ with Forward -Z, Up Y over {name}.obj)")
     else:
@@ -1182,7 +1696,7 @@ EXIT_RE = rb"(?<![a-z0-9_])([a-z]\d_\d{3}) start\x00"
 def fallback_section():
     """Where exits / New Game go when nothing else is known: t0_000 if that custom level exists (dev space),
     else the game's original StartSection0 (p0_000)."""
-    if os.path.exists(os.path.join(MODS, "T0_000.SCN")):
+    if os.path.exists(os.path.join(GAME, "T0_000.SCN")):     # installed, not only built (built-only = crash, 2026-12-23)
         return "t0_000"
     for p in (os.path.join(DUMP, "CONFIG", "VILLAGE.INI"), os.path.join(DUMP, "config", "village.ini")):
         if os.path.exists(p):
@@ -1219,9 +1733,13 @@ def remove(section):
     gone = [S + ".SCN", S + ".COL", os.path.join("CONFIG", S + ".INI")] + [os.path.join("tex", t.upper() + ".PNG") for t in own]
     man = os.path.join(MAN_DIR, S + ".txt")                   # texts / music this level installed (build manifest)
     if os.path.exists(man):
-        gone += [l.strip() for l in open(man, encoding="utf-8")
-                 if l.strip() and l.strip() not in gone and not l.strip().upper().endswith((".SCN", ".COL", ".INI"))
-                 and not l.strip().lower().startswith("tex" + os.sep)]
+        for l in open(man, encoding="utf-8"):
+            rel = l.strip()
+            if not rel or rel in gone or rel.upper().endswith((".SCN", ".COL", ".INI")) or rel.lower().startswith("tex" + os.sep):
+                continue
+            if os.path.isabs(rel) or os.path.splitdrive(rel)[0] or ".." in re.split(r"[\\/]", rel):
+                log(f"  skipped a strange line in {os.path.basename(man)}: {rel!r} (not inside the game folder)"); continue
+            gone.append(rel)
         os.remove(man)
     changed = []
     # levels whose exit led here now lead where this one led
@@ -1253,7 +1771,11 @@ def remove(section):
         raw = open(st, "rb").read().decode("latin-1"); nl = "\r\n" if "\r\n" in raw else "\n"
         lines = [l for l in raw.split(nl) if l and l.split("\t")[0] not in own]
         open(st, "wb").write((nl.join(lines) + nl).encode("latin-1")); changed.append(os.path.join("tex", "SETTINGS.TSV"))
-    # delete from mods\ and the game folder
+    # delete from mods\ and the game folder (+ the compiled [events] copy in the kit)
+    ev_src = os.path.join(EV_DIR, S + ".TXT")
+    if os.path.exists(ev_src):
+        os.remove(ev_src)
+    gone.append(os.path.join(EV_GAME, S + ".TXT"))
     n = 0
     for rel in gone:
         for root in (MODS, GAME):

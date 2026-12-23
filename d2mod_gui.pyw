@@ -3,7 +3,10 @@ r"""D2 Mod Kit window. Double-click this file (or: python d2mod_gui.pyw).
 Every button runs the same command as d2mod.py would (shown in the log), so the window and the
 command line always do the same thing. Python 3 with tkinter (comes with the normal python.org installer).
 """
-import configparser, os, queue, re, subprocess, sys, threading, webbrowser
+import os, sys
+sys.dont_write_bytecode = True               # same rule as d2mod.py: never run cached bytecode from the kit
+sys.pycache_prefix = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "D2ModKit", "pycache")
+import configparser, queue, re, subprocess, threading, webbrowser
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 
@@ -112,7 +115,15 @@ class App:
                                      ("Uninstall ALL", self.uninstall_all), ("Check all levels", self.check_all),
                                      ("Game parts (scn2obj)...", self.parts), ("Texture catalogue", self.textures),
                                      ("Music list", lambda: self.run(["music", "list"])), ("Installed", lambda: self.run(["list"])),
-                                     ("Open packs folder", lambda: self.open_path(PACKS)), ("Guide", lambda: self.open_path(os.path.join(KIT, "GUIDE.txt"))))):
+                                     ("Open packs folder", lambda: self.open_path(PACKS)), ("Guide", lambda: self.open_path(os.path.join(KIT, "D2ModKit_Guide.html") if os.path.exists(os.path.join(KIT, "D2ModKit_Guide.html")) else os.path.join(KIT, "GUIDE.txt"))))):
+            self.btn(g, t, fn, grid=(i // 3, i % 3))
+        g = ttk.LabelFrame(btns, text="Runtime (key doors, flags, events, camera, gravity) + safety", padding=4); g.pack(fill="x", pady=4)
+        for i, (t, fn) in enumerate((("Install runtime", lambda: self.run(["runtime", "install"])),
+                                     ("Remove runtime", lambda: self.run(["runtime", "uninstall"])),
+                                     ("Runtime status", lambda: self.run(["runtime", "status"])),
+                                     ("Terminal ON", lambda: self.run(["runtime", "console", "on"])),
+                                     ("Terminal OFF", lambda: self.run(["runtime", "console", "off"])),
+                                     ("Verify kit (signed)", lambda: self.run(["verify"])))):
             self.btn(g, t, fn, grid=(i // 3, i % 3))
 
         # log
@@ -261,9 +272,11 @@ class App:
         exe = kit_paths().get("blender", "")
         target = os.path.join(d, f + ".blend") if f + ".blend" in blends else os.path.join(d, blends[0])
         if exe and os.path.exists(exe):
-            subprocess.Popen([exe, target])
-        else:
-            os.startfile(target)
+            subprocess.Popen([exe, "--disable-autoexec", target])   # never run scripts embedded in a .blend
+        else:                                    # opening it through Windows would use Blender's own auto-run setting
+            messagebox.showinfo("D2 Mod Kit", "Blender is not set up for the kit, so it can't open the .blend safely "
+                                "(with scripts in it switched off).\nRun Setup and give the path of blender.exe, or open "
+                                "it yourself in Blender:\n" + target)
 
     def pack(self):
         f = self.one()

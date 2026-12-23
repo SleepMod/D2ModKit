@@ -1,0 +1,2 @@
+# Keep every file byte-for-byte as signed (no line-ending conversion), or python d2mod.py verify says CHANGED.
+* -text

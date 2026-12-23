@@ -1,0 +1,94 @@
+D2 MOD KIT - RUNTIME (1.0)
+====================================================================================================
+The D2ModKit Runtime is an optional add-on for Dementium II PC 1.0.4 (Steam). It adds what the game
+itself cannot do in custom levels (key doors, story flags, camera effects, warps, gravity, walking on
+the ceiling, scripted events: GUIDE.txt 5c / 5d) and, for level makers, a terminal window with commands.
+
+How it works: runtime\avrt.dll is copied next to "Dementium II.exe". The game loads it at start (it
+passes every real avrt call on to Windows' own avrt.dll) and it changes the RUNNING game in memory.
+Nothing on disk is changed: not the exe, not rom.zar. Delete avrt.dll (or `runtime uninstall`) and
+the game is exactly the plain game again. Any other exe version than Steam 1.0.4: the runtime notices
+it and does nothing at all. The source code is in runtime\d2runtime.cpp (MIT, LICENSE.txt);
+runtime\SHA256.txt has the checksum of the DLL that came with this kit.
+SIGNED: `runtime install` only installs the DLL that is in the kit's signed file list (SHA256SUMS.txt +
+SHA256SUMS.sig, checked with the official public key). A changed or swapped avrt.dll is refused.
+`python d2mod.py verify` checks the whole kit the same way.
+OFFICIAL COPIES ONLY: get the kit (and with it the runtime) only from the official download pages.
+A DLL from anywhere else can contain anything.
+
+----------------------------------------------------------------------------------------------------
+INSTALL / REMOVE
+----------------------------------------------------------------------------------------------------
+    python d2mod.py runtime install              install into your game folder (console off)
+    python d2mod.py runtime install --console    the same with the terminal window on
+    python d2mod.py runtime console on|off       turn the terminal on / off (restart the game)
+    python d2mod.py runtime status               installed? version? is your exe supported?
+    python d2mod.py runtime uninstall            remove avrt.dll and D2Runtime\ again
+    python d2mod.py uninstall --all              removes the runtime too (game folder as it was)
+  Close the game before install / uninstall. Players who only play levels: install it, console off.
+  Files in the game folder: avrt.dll, D2Runtime\ (runtime.ini, runtime.log, bookmarks.txt, commands.txt).
+  If the game folder already has an avrt.dll that is not the runtime, the kit leaves it alone.
+
+----------------------------------------------------------------------------------------------------
+THE TERMINAL (console on)
+----------------------------------------------------------------------------------------------------
+  A console window opens next to the game. Type a command + Enter. It also shows the game's own log
+  and a line for every runtime action (e.g. "[keydoor] item 73 held -> door"), which helps a lot when
+  something in your level does not work.
+  DON'T CLOSE THE WINDOW: closing it ends the game (its close button is removed). Quit the game normally.
+
+  LEVELS
+    load <section> [entry]   go to any level, e.g.  load t6_001  /  load t6_000 door_back
+                             (entry default "start")
+    reload [entry]           HOT RELOAD: re-reads the current level's .SCN/.COL from the game folder and
+                             puts you back where you stood. Rebuild the level while the game runs, then
+                             F5 (or: python d2mod.py build <name> --reload). Only for files the game knew
+                             at startup: a brand-new level, new textures or texts still need a restart.
+  POSITION
+    pos                      level + position (game X Y Z, yaw, Blender coordinates); copies "x y z"
+    tp <x> <y> <z>           teleport (game coordinates, as `pos` prints them)
+    up [metres]              move up (default 2), e.g. out of a wall
+    mark <name> / go <name> / marks    bookmarks (level + position), kept in D2Runtime\bookmarks.txt;
+                             `go` also loads the bookmark's level
+    show                     the game's on-screen level name + XYZ readout on / off
+  ITEMS AND FLAGS
+    has <id>                 picked up? still in the inventory?   (keycard = 73, see GUIDE 5c)
+    give <id> / take <id>    give an item (the game's own give) / take it away again
+    keys                     item numbers in the inventory (41..99: postcards, keys)
+    flag                     list the story flags that are set
+    flag <n> [0|1]           show / clear / set story flag n (0..99)
+  EVENTS ([events] in level.cfg, GUIDE 5d)
+    events                   the events the runtime loaded for this level (and which "once" ones already ran)
+    event <name>             run one now (conditions and "once" still count)
+    message <n>              show the message box OPEN.<n>
+    hud off | hud on         hide / show the HUD (your own setting comes back on the next level, or next start)
+    env <seconds> default    fade the fog/light back to the level's own
+  CAMERA AND PHYSICS (try values before you put them into [camera] / [gravity])
+    fov | roll | height [<value>|default [seconds]]   e.g.  fov 90 2   roll 25 1   height -0.8   fov default
+    sway <roll> [height] [period] | off               drunk camera, e.g.  sway 6 0.1 3
+    shake <1..255> [decay]                            screen shake, e.g.  shake 60 1
+    turn <degrees>                                    spin around
+    gravity [<scale>|default]                         e.g.  gravity 0.3   (just `gravity` shows it)
+    flip [seconds] [eye] / unflip                     walk on the ceiling (needs a ceiling above you!)
+  OTHER
+    menu                     the game's own debug menu (invulnerable, ammo, weapons, items, environment)
+    log on|off               the game's log in the terminal
+    version / help
+
+  HOTKEYS (in game, only with the console on; runtime.ini: hotkeys = 0 turns them off)
+    F5 reload   F6 pos + copy   F7 on-screen readout   F8 go to bookmark 'quick'
+    Ctrl+F8 set bookmark 'quick'   F9 debug menu
+
+  SCRIPTING: every line written to D2Runtime\commands.txt is run by the game (then the file is
+  emptied), console on or off. `build --reload` uses this.
+
+----------------------------------------------------------------------------------------------------
+IF SOMETHING GOES WRONG
+----------------------------------------------------------------------------------------------------
+  * `python d2mod.py runtime status`. "NOT the Steam 1.0.4 exe" = the runtime stays off (a game update
+    needs a new runtime version).
+  * D2Runtime\runtime.log is written on every start: the first lines say whether the runtime is active.
+  * "NOT installed: runtime\avrt.dll is not the DLL signed for this kit": the kit was changed or damaged.
+    Download it again from the official page (python d2mod.py verify shows which files differ).
+  * The game crashes and you think it is the runtime: `runtime uninstall`, try again, report it with
+    runtime.log and the newest bugsplat_dementium2.log*.txt from %LOCALAPPDATA%\Temp.
